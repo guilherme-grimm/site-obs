@@ -60,12 +60,23 @@ project the user-visible surface is the public URL, so:
 - **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
   source interval + Kustomization interval + one rollout (minutes; trigger
   with `flux reconcile kustomization exposure --with-source` to skip the wait).
-- **Kill switch, emergency** (immediate, independent of Git):
-  `flux suspend kustomization exposure` (otherwise Flux undoes the next step),
-  then `kubectl -n exposure scale deploy/cloudflared --replicas=0`. Public
-  requests then fail at Cloudflare. Follow with the revert commit and
-  `flux resume`. If the cluster itself is unreachable, delete the DNS record in
-  the Cloudflare dashboard.
+- **Kill switch, emergency** (immediate, independent of Git). Runbook, in
+  order:
+  1. `flux suspend kustomization exposure`. This stops *future*
+     reconciliations, not one already running.
+  2. `kubectl -n exposure scale deploy/cloudflared --replicas=0`. Public
+     requests now fail at Cloudflare.
+  3. **Verify it stays off**: re-check replicas once the Kustomization's
+     `timeout` has elapsed. An in-flight reconcile that started before step 1
+     can re-apply the Deployment. If replicas came back, scale to 0 again.
+  4. Push the revert commit, then `flux reconcile source git flux-system` and
+     confirm with `flux get sources git flux-system` that the source revision
+     **is the revert**.
+  5. Only then run `flux resume kustomization exposure`. Resuming before the
+     source has the revert re-applies the cached flag-on revision.
+
+  **Independent fallback**, if the cluster is unreachable or step 3 keeps
+  failing: delete the `dashboard` DNS record in the Cloudflare dashboard.
 
 ## Consequences
 
