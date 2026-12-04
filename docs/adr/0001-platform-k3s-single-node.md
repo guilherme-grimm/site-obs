@@ -57,12 +57,14 @@ The budget covers **everything this project runs**, in two parts:
     the charts' defaults) keep the default `RollingUpdate`. A StatefulSet
     replaces a pod only after the old one with the same identity is gone, so a
     single replica never overlaps. (StatefulSet `Recreate` exists only as a
-    beta, feature-gated strategy; it isn't needed here.)
+    alpha strategy since Kubernetes v1.37, disabled by default behind the
+    `StatefulSetRecreateStrategy` feature gate; it isn't needed here.)
   - **Scaled Deployments** (edge, consumer) use `maxSurge: 0,
     maxUnavailable: 1` and `terminationGracePeriodSeconds: 10`.
   - **DaemonSets** (node_exporter, cAdvisor) and **k3s system pods** keep their
-    default rolling strategy. Their rollouts run by hand, outside the k6
-    window.
+    default rolling strategy. Under GitOps, a change rolls out when it's
+    merged and reconciled, so changes to them are merged outside the k6
+    window. k3s upgrades are run by hand, also outside it.
 - **Overlap is bounded in time, not in bytes.** Kubernetes doesn't count
   terminating pods toward replicas, so a rollout or an HPA scale-down/up can
   briefly run several terminating pods next to their replacements. The budget
@@ -147,7 +149,8 @@ Counting the system pods and rollout overlap, the full stack doesn't fit
   peak is 3678Mi (8Mi of headroom).
 
 The re-snapshot in the host-bootstrap chunk (roadmap chunk 6) decides it, with
-numbers instead of hope, and is recorded in this ADR.
+numbers instead of hope. The result goes in a **new ADR that supersedes this
+one's cap section**: accepted ADRs are immutable (ADR index).
 
 Shedding order at runtime: Pyroscope off (if it's running) → lower trace
 sampling → lower HPA max replicas.
