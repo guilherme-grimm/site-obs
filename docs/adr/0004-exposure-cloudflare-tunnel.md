@@ -31,15 +31,27 @@ admin and editing are never reachable from the internet.
      form over the port-forward path, never with Basic auth.
   3. Anonymous users get the Viewer role in a dedicated public org; write APIs
      are denied by role.
-  - **Acceptance test (chunk 14), before the flag goes on:** over Tailscale,
-    send requests to the **proxy** (port-forward) with
-    `Host: dashboard.guilherme.systems`.
-    `curl -u admin:<pw> /api/admin/settings` and a request with
-    `Authorization: Bearer <service-account-token>` must both come back
-    anonymous/denied, and public dashboards must still render with cookies
-    stripped. This gates commit 2.
-  - **Post-check after flag on:** the same requests against the public
-    hostname. If they fail, the emergency kill switch runs.
+  - **Acceptance test (chunk 14), before the flag goes on.** It gates commit
+    2. Run it over Tailscale against the **proxy**; names are the planned
+    ones, fixed in chunk 14:
+
+    ```sh
+    kubectl -n exposure port-forward svc/public-proxy 8080:80 &
+    H='Host: dashboard.guilherme.systems'; U=http://localhost:8080
+    # each credential path must NOT reach admin: expect 401/403, never 200
+    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -u "admin:$ADMIN_PW"                   $U/api/admin/settings
+    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -H "Authorization: Bearer $SA_TOKEN"  $U/api/admin/settings
+    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -H "Cookie: grafana_session=$ADMIN_SESSION" $U/api/admin/settings
+    # and anonymous viewing still works: expect 200
+    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" $U/api/dashboards/uid/$PUBLIC_DASH_UID
+    ```
+
+    `$ADMIN_SESSION` is a live admin `grafana_session` cookie, taken from a
+    browser login over the admin port-forward. The cookie check proves the
+    proxy strips `Cookie`, not just `Authorization`.
+  - **Post-check after flag on:** the same four requests against
+    `https://dashboard.guilherme.systems`. Any admin request returning 200
+    triggers the emergency kill switch.
 - **Admin path:** Tailscale to the host, then `kubectl port-forward` to Grafana.
   The same path is used for manual chaos (`kubectl delete pod`). Nothing
   admin-only is exposed through the tunnel.
