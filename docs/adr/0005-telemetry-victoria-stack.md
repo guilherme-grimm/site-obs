@@ -5,8 +5,8 @@
 ## Context
 
 The telemetry is the product: per-service RED metrics, SLO burn, whole-VPS
-resource usage, traces across the bus, and CPU flame graphs under load. All
-inside the RAM budget (ADR 0001).
+resource usage, and traces across the bus, plus CPU flame graphs under load
+if the budget allows them (ADR 0001). All inside the RAM budget.
 
 ## Decision
 
@@ -77,11 +77,13 @@ investigated. Fewer clicks lost than it sounds, and it's honest about the stack.
   allows the 3.6Gi budget (ADR 0001, roadmap chunk 16). When it does:
 - **Pyroscope** single-binary, Go services **push** via the Pyroscope Go SDK
   (no scraping agent). CPU + alloc profiles.
-- Retention: **7d**. First component to shed under memory pressure.
+- Retention: **7d**. First component to shed under memory pressure, if it's
+  running.
 
 ## Consequences
 
-- Three storage backends, all single-node on local-path PVCs. Losing the node
+- Two storage backends by default (three with Pyroscope), all single-node on
+  local-path PVCs. Losing the node
   loses history. Acceptable for a demo; backups are a later chunk.
 - Logs are not in v1. `kubectl logs` over Tailscale covers debugging;
   VictoriaLogs is the obvious addition later if needed.
