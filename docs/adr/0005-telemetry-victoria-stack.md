@@ -93,6 +93,7 @@ investigated. Fewer clicks lost than it sounds, and it's honest about the stack.
 - **Prometheus**: same query language, several times the RAM.
 - **Grafana Tempo / Jaeger (Badger)**: heavier than VictoriaTraces; Tempo wants
   object storage to be comfortable.
-- **Parca**: kept as the fallback if Pyroscope doesn't fit.
+- **Parca**: the lighter alternative if profiling is ever wanted below
+  Pyroscope's 384Mi.
 - **Grafana Alloy as the single agent**: one more heavyweight process doing
   what vmagent + direct OTLP + SDK push already do.

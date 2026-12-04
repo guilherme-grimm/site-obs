@@ -16,8 +16,8 @@ instrument it."
 
 The Go service is just the workload that generates telemetry. The product is
 the **operating story**: GitOps delivery, SLO-gated load tests, traces across
-the bus, live profiling (if the box has room, see ADR 0001), public dashboards, and short postmortems published
-when things get broken on purpose.
+the bus, live profiling (if the box has room, see ADR 0001), public
+dashboards, and short postmortems published when things get broken on purpose.
 
 ## Architecture
 
