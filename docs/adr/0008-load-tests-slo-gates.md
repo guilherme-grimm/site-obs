@@ -13,13 +13,15 @@ fails and someone hears about it.
 - **k6** running **in-cluster** as a Kubernetes `CronJob`, nightly, at a low
   traffic hour for the box. Scenarios live in `load/` and hit the edge's
   ClusterIP over gRPC.
-- **Never retried, never late, never concurrent**: `backoffLimit: 0` (the Job
-  default of 6 would re-run a failed load test up to six times on a shared
-  box), `restartPolicy: Never`, `concurrencyPolicy: Forbid`, an
-  `activeDeadlineSeconds` cap on runtime, and **`startingDeadlineSeconds:
-  1800`**, so a run missed while the controller was down is skipped rather
-  than started at a busy hour. A failed run is a result, not something to
-  retry.
+- **Never retried, at most 30 minutes late, never concurrent**:
+  `backoffLimit: 0` (the Job default of 6 would re-run a failed load test up
+  to six times on a shared box), `restartPolicy: Never`,
+  `concurrencyPolicy: Forbid`, an `activeDeadlineSeconds` cap on runtime, and
+  **`startingDeadlineSeconds: 1800`**. A run can start up to 30 minutes after
+  its scheduled time, for example when the controller was briefly down; past
+  that it's skipped. The schedule leaves at least 30 minutes of low-traffic
+  window after the start time, so even a late start stays off-peak. A failed
+  run is a result, not something to retry.
 - **Not exactly-once.** Kubernetes creates CronJob Jobs "approximately once"
   per schedule and can occasionally create two (or none). `Forbid` keeps them
   from overlapping, but not from running back to back. Accepted and detected:
