@@ -18,10 +18,23 @@ admin and editing are never reachable from the internet.
   (ADR 0006).
 - Public hostname: `dashboard.guilherme.systems`, a proxied CNAME to
   `<tunnel-id>.cfargotunnel.com`.
-- **Hardening at the edge of the tunnel**: ingress rules return 404 for Grafana
-  login paths (`/login`, `/api/login`, ...) on the public hostname, so even the
-  login form is not reachable publicly. Anonymous users get the Viewer role in
-  a dedicated public org; write APIs are denied by role anyway.
+- **Every public request is anonymous, whatever credentials it carries.**
+  Blocking `/login` alone isn't enough: Grafana accepts HTTP Basic auth on any
+  `/api/*` path by default, and session cookies or service-account bearer
+  tokens would work through the tunnel too. So, in layers:
+  1. **Auth-stripping proxy** between cloudflared and Grafana (small nginx or
+     Caddy, config in Git): removes `Authorization` and `Cookie` request
+     headers and returns 404 for login paths (`/login`, `/api/login`, ...).
+     cloudflared's public hostname rule points at the proxy, never at Grafana
+     directly.
+  2. Grafana `[auth.basic] enabled = false`. The admin logs in through the
+     form over the port-forward path, never with Basic auth.
+  3. Anonymous users get the Viewer role in a dedicated public org; write APIs
+     are denied by role.
+  - **Acceptance test (chunk 14):** against the public hostname,
+    `curl -u admin:<pw> /api/admin/settings` and a request with
+    `Authorization: Bearer <service-account-token>` both come back
+    anonymous/denied, and public dashboards still render with cookies stripped.
 - **Admin path:** Tailscale to the host, then `kubectl port-forward` to Grafana.
   The same path is used for manual chaos (`kubectl delete pod`). Nothing
   admin-only is exposed through the tunnel.
@@ -31,13 +44,28 @@ admin and editing are never reachable from the internet.
 The project rule is "user-visible behaviour ships behind a flag". For an infra
 project the user-visible surface is the public URL, so:
 
-- **Flag off** (default until dashboards are worth looking at): no public
-  hostname rule in the cloudflared config (catch-all `http_status:404`) and no
-  DNS record. Everything runs and is reachable over Tailscale only.
-- **Flag on**: one commit adds the hostname ingress rule; the DNS record is
-  created once (`cloudflared tunnel route dns`, documented in the runbook).
-- **Kill switch**: revert that commit; Flux reconciles and the public route
-  returns 404 within a minute.
+- **Before chunk 14**: cloudflared isn't deployed at all. Everything is
+  reachable over Tailscale only.
+- **Chunk 14 lands in two commits**:
+  1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
+     catch-all `http_status:404` rule. **Flag off.** Verified over Tailscale.
+  2. **Flag on**: adds the public hostname rule. The DNS record is created once
+     (`cloudflared tunnel route dns`, documented in the runbook).
+- **How config changes take effect**: cloudflared reads its config file at
+  startup only. The config is a Kustomize `configMapGenerator` (hash-suffixed
+  name), so any change renames the ConfigMap, changes the Deployment's pod
+  template, and rolls out a new connector that starts with the new rules while
+  the old one terminates. Updating a ConfigMap in place would leave the running
+  connector on the old rules.
+- **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
+  source interval + Kustomization interval + one rollout (minutes; trigger
+  with `flux reconcile kustomization exposure --with-source` to skip the wait).
+- **Kill switch, emergency** (immediate, independent of Git):
+  `flux suspend kustomization exposure` (otherwise Flux undoes the next step),
+  then `kubectl -n exposure scale deploy/cloudflared --replicas=0`. Public
+  requests then fail at Cloudflare. Follow with the revert commit and
+  `flux resume`. If the cluster itself is unreachable, delete the DNS record in
+  the Cloudflare dashboard.
 
 ## Consequences
 

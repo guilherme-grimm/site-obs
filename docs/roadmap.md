@@ -8,7 +8,8 @@ target ~400 diff lines (500 hard cap); docs are flexible.
 **Author:** *op* = operator hand-codes the first working version;
 *agent* = agent implements, operator writes the skeleton when exploratory.
 
-Public exposure is the feature flag (ADR 0004). It stays off until chunk 14.
+Public exposure is the feature flag (ADR 0004). cloudflared isn't deployed
+before chunk 14, and chunk 14 turns the flag on only in its second commit.
 
 ## v1
 
@@ -27,7 +28,7 @@ Public exposure is the feature flag (ADR 0004). It stays off until chunk 14.
 | 11 | **Traces**: VictoriaTraces + OTLP wiring, 7d | grunt | exploratory | agent | 0005 |
 | 12 | **Grafana as code** (private, Tailscale only): datasources, correlations, anonymous public org prepared | grunt | exploratory | agent | 0004, 0005 |
 | 13 | **Dashboards**: per-service + whole-VPS | grunt | exploratory | agent | 0005 |
-| 14 | **Exposure (flag on)**: cloudflared, login paths blocked, DNS, runbook incl. kill switch | hard | exploratory | op | 0004 |
+| 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off); commit 2 hostname rule + DNS (flag on); runbook incl. both kill switches | hard | exploratory | op | 0004 |
 | 15 | **Load + SLO**: k6 scenarios, CronJob, thresholds, SLO dashboard, email alerting | hard | exploratory | op | 0008 |
 | 16 | **Profiles**: Pyroscope + Go SDK push + profiles dashboard | grunt | exploratory | agent | 0005 |
 | 17 | **Autoscaling**: CPU HPA for edge + consumer | grunt | exploratory | agent | 0001 |
