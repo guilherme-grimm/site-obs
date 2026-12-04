@@ -17,8 +17,9 @@ by injection, access scoped per consumer.
   - Version: **≥ 2.7.1**. Storage: **PebbleDB** backend on a local-path PVC.
     OpenBao 2.7.0 (2026-09-23) removed the `file` backend that most older
     single-node guides use; PebbleDB is its non-HA, durable replacement (and
-    the default in 2.7.1's packaged config). Single node, so Raft's HA buys
-    nothing.
+    the default in 2.7.1's **Linux package** config). The Helm chart's storage
+    stanza is set explicitly to PebbleDB, not left to a default. Single node,
+    so Raft's HA buys nothing.
   - **Static-key auto-unseal** (`seal "static"`): the 32-byte unseal key is
     mounted from a Kubernetes Secret, so OpenBao unseals itself after restarts
     and reboots. Shamir unseal would leave the demo broken after every reboot
@@ -31,8 +32,8 @@ by injection, access scoped per consumer.
 - **External Secrets Operator** syncs OpenBao values into ordinary Kubernetes
   Secrets that workloads mount as env or files.
   - Uses ESO's **native `openbao` provider** with `auth.kubernetes` (added in
-    external-secrets PR #6591, merged 2026-08-13; pin the first release that
-    contains it, checked against release notes in the secrets chunk).
+    external-secrets PR #6591, merged 2026-08-13; first released in
+    **v2.10.0**, 2026-08-28). Pin ≥ v2.10.0.
   - **Per-namespace identity**: each namespace gets a namespaced `SecretStore`
     with `serviceAccountRef` pointing at a ServiceAccount in that namespace.
     ESO requests a token for it (TokenRequest), and OpenBao validates it
