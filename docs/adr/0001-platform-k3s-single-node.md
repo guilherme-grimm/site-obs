@@ -46,7 +46,7 @@ The budget covers **everything this project runs**, in two parts:
   containerd, ~500Mi) runs outside pod limits. The packaged system pods use
   k3s's own manifests: CoreDNS (limit 170Mi), metrics-server (request 70Mi,
   **no limit**), local-path-provisioner (no resources set). They're counted
-  at those values or estimates and re-measured after bootstrap. The cap is a
+  at those values or estimates and measured in the host-bootstrap chunk (6). The cap is a
   budget we design to, not a hard limit the kernel enforces.
 - **Rollouts, by workload kind:**
   - **Single-replica Deployments** (Flux controllers, ESO, cloudflared, the
@@ -107,7 +107,7 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | edge (max 4) + consumer (max 3) | ~210Mi | 336Mi | 48Mi each, at HPA max |
 | VictoriaMetrics single + vmagent | ~210Mi | 352Mi | |
 | node_exporter | ~20Mi | 32Mi | DaemonSet |
-| cAdvisor | ~120Mi | 160Mi | DaemonSet; upstream requests 400Mi, trimmed flags, measured at bootstrap (ADR 0005) |
+| cAdvisor | ~120Mi | 160Mi | DaemonSet; upstream requests 400Mi, trimmed flags, measured when deployed in chunk 10 (ADR 0005) |
 | kube-state-metrics | ~50Mi | 64Mi | |
 | VictoriaTraces | ~150Mi | 192Mi | |
 | Grafana | ~150Mi | 192Mi | |
@@ -122,7 +122,7 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 
 | Component | Budgeted | Basis |
 |---|---|---|
-| k3s server + kubelet + containerd | 500Mi | estimate, measured at bootstrap |
+| k3s server + kubelet + containerd | 500Mi | estimate, measured in chunk 6 |
 | CoreDNS | 170Mi | k3s manifest limit |
 | metrics-server | 70Mi | k3s manifest request; no limit |
 | local-path-provisioner | 30Mi | estimate; no resources in manifest |
@@ -146,7 +146,8 @@ Counting the system pods and rollout overlap, the full stack doesn't fit
   server at its observed peak. In that case the cap becomes 3.6Gi and the run
   peak is 3678Mi (8Mi of headroom).
 
-The re-snapshot at bootstrap decides it, with numbers instead of hope.
+The re-snapshot in the host-bootstrap chunk (roadmap chunk 6) decides it, with
+numbers instead of hope, and is recorded in this ADR.
 
 Shedding order at runtime: Pyroscope off (if it's running) → lower trace
 sampling → lower HPA max replicas.

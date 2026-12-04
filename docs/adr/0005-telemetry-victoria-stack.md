@@ -29,7 +29,7 @@ inside the RAM budget (ADR 0001).
   - **Memory:** upstream's manifest requests 400Mi (limit 2000Mi), sized for
     big nodes. We plan a **160Mi** limit with `--docker_only`, a 30s
     `--housekeeping_interval` and unused metric families turned off
-    (`--disable_metrics`), and measure it at bootstrap. If it doesn't fit, it
+    (`--disable_metrics`), and measure it when it's deployed (roadmap chunk 10). If it doesn't fit, it
     gets shed: the whole-VPS dashboard falls back to node_exporter (host
     totals, no per-tenant split).
   - **Split of duties:** `--docker_only` makes the standalone cAdvisor report
