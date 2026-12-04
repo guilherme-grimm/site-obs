@@ -31,10 +31,15 @@ admin and editing are never reachable from the internet.
      form over the port-forward path, never with Basic auth.
   3. Anonymous users get the Viewer role in a dedicated public org; write APIs
      are denied by role.
-  - **Acceptance test (chunk 14):** against the public hostname,
+  - **Acceptance test (chunk 14), before the flag goes on:** over Tailscale,
+    send requests to the **proxy** (port-forward) with
+    `Host: dashboard.guilherme.systems`.
     `curl -u admin:<pw> /api/admin/settings` and a request with
-    `Authorization: Bearer <service-account-token>` both come back
-    anonymous/denied, and public dashboards still render with cookies stripped.
+    `Authorization: Bearer <service-account-token>` must both come back
+    anonymous/denied, and public dashboards must still render with cookies
+    stripped. This gates commit 2.
+  - **Post-check after flag on:** the same requests against the public
+    hostname. If they fail, the emergency kill switch runs.
 - **Admin path:** Tailscale to the host, then `kubectl port-forward` to Grafana.
   The same path is used for manual chaos (`kubectl delete pod`). Nothing
   admin-only is exposed through the tunnel.
@@ -48,15 +53,18 @@ project the user-visible surface is the public URL, so:
   reachable over Tailscale only.
 - **Chunk 14 lands in two commits**:
   1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
-     catch-all `http_status:404` rule. **Flag off.** Verified over Tailscale.
+     catch-all `http_status:404` rule. **Flag off.** The acceptance test above
+     runs here, over Tailscale.
   2. **Flag on**: adds the public hostname rule. The DNS record is created once
      (`cloudflared tunnel route dns`, documented in the runbook).
 - **How config changes take effect**: cloudflared reads its config file at
   startup only. The config is a Kustomize `configMapGenerator` (hash-suffixed
   name), so any change renames the ConfigMap, changes the Deployment's pod
-  template, and rolls out a new connector that starts with the new rules while
-  the old one terminates. Updating a ConfigMap in place would leave the running
-  connector on the old rules.
+  template, and rolls out a new connector with the new rules. cloudflared is
+  single-replica with `Recreate` (ADR 0001), so the old connector terminates
+  **before** the new one starts: a config change is a short public outage, not
+  an overlap. Updating a ConfigMap in place would leave the running connector
+  on the old rules.
 - **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
   source interval + Kustomization interval + one rollout (minutes; trigger
   with `flux reconcile kustomization exposure --with-source` to skip the wait).

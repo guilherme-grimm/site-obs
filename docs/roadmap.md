@@ -28,7 +28,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 | 11 | **Traces**: VictoriaTraces + OTLP wiring, 7d | grunt | exploratory | agent | 0005 |
 | 12 | **Grafana as code** (private, Tailscale only): datasources, correlations, anonymous public org prepared | grunt | exploratory | agent | 0004, 0005 |
 | 13 | **Dashboards**: per-service + whole-VPS | grunt | exploratory | agent | 0005 |
-| 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off); commit 2 hostname rule + DNS (flag on); runbook incl. both kill switches | hard | exploratory | op | 0004 |
+| 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off, auth acceptance test over Tailscale); commit 2 hostname rule + DNS (flag on, public post-check); runbook incl. both kill switches | hard | exploratory | op | 0004 |
 | 15 | **Load + SLO**: k6 scenarios, CronJob, thresholds, SLO dashboard, email alerting | hard | exploratory | op | 0008 |
 | 16 | **Profiles** (conditional, ADR 0001: only if the bootstrap re-snapshot allows a 3.6Gi cap): Pyroscope + Go SDK push + profiles dashboard | grunt | exploratory | agent | 0005 |
 | 17 | **Autoscaling**: CPU HPA for edge + consumer | grunt | exploratory | agent | 0001 |
