@@ -19,6 +19,16 @@ inside the RAM budget (ADR 0001).
   tenants and the MC server: the "whole VPS" dashboard), **kube-state-metrics**
   (pod restarts, replica counts, HPA state: needed for the kill-a-pod and
   autoscaling stories).
+- **cAdvisor is a standalone DaemonSet, not the kubelet's built-in one.** The
+  kubelet's embedded cAdvisor only sees k3s's containerd, so Docker tenants
+  would be missing. The standalone one mounts `/` (ro), `/sys` (ro),
+  `/var/lib/docker` (ro) and `/var/run`, the mounts its own docs prescribe.
+  **Security note:** `/var/run` includes `docker.sock`, and access to that
+  socket is root on the host. A read-only mount doesn't prevent API calls over
+  it. The pod gets no network exposure beyond the scrape port, a pinned image,
+  and a NetworkPolicy that allows ingress from vmagent only. Accepted as the
+  price of the whole-VPS dashboard. Dropping Docker-tenant visibility removes
+  the socket mount.
 - Retention: **30d**.
 - Go services expose Prometheus-format `/metrics` via `client_golang`.
 
