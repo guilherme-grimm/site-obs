@@ -21,9 +21,16 @@ fails and someone hears about it.
   comparable.
 - **SLO / error-budget dashboard** computes pass/fail and burn per run from
   those metrics, plus the services' own metrics during the run window.
-- **Alerting:** Grafana alert rules on the SLO queries, delivered by **email**
-  (Grafana SMTP). SMTP provider chosen in the load chunk; credentials live in
-  OpenBao (ADR 0006).
+- **Alerting:** Grafana alert rules, delivered by **email** (Grafana SMTP).
+  SMTP provider chosen in the load chunk; credentials live in OpenBao
+  (ADR 0006). Three rules, because the SLO queries alone go silent exactly
+  when data is missing:
+  1. **SLO breach**: the SLO queries over the run's k6 metrics.
+  2. **Run failed**: the k6 Job failed (`kube_job_status_failed` from
+     kube-state-metrics). Fires on a threshold breach even if remote-write
+     lost the run's samples.
+  3. **Run missing**: no k6 samples in the expected nightly window
+     (`absent_over_time`). Catches a CronJob that never ran.
 - k6 runs in the lowest PriorityClass with a memory limit (ADR 0001).
 
 ### Chaos
@@ -37,7 +44,8 @@ fails and someone hears about it.
 
 - **In-cluster load measures the service, not the internet path.** No Cloudflare,
   no WAN latency. Dashboards and writeups label numbers as
-  "in-cluster load, no network hop".
+  "in-cluster load, no WAN hop". Requests still cross the cluster network
+  (Service → pod), so that latency is included.
 - k6 competes for the same 4 cores as the system under test; absolute
   throughput numbers are about this box, not about the design's ceiling. Say so.
 
