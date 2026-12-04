@@ -68,30 +68,45 @@ project the user-visible surface is the public URL, so:
 - **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
   source interval + Kustomization interval + one rollout (minutes; trigger
   with `flux reconcile kustomization exposure --with-source` to skip the wait).
-- **Kill switch, emergency** (immediate, independent of Git). Runbook, in
-  order:
-  1. `flux suspend kustomization exposure`. This stops *future*
+- **Kill switch, emergency.** Step 1 is immediate and independent of the
+  cluster and of Git. The rest is cleanup, done with the route already
+  blocked.
+  1. **Enable the pre-created WAF rule.** A Cloudflare WAF custom rule named
+     `kill-dashboard`, expression `http.host eq "dashboard.guilherme.systems"`,
+     action **Block**, exists from chunk 14 on, **disabled**. Toggling it on
+     blocks every public request at Cloudflare's edge within seconds,
+     whatever state the cluster or Flux is in. (The free plan allows 5
+     custom rules; this uses one. It lives outside Git, by decision; the
+     runbook records it.)
+  2. `flux suspend kustomization exposure`. This stops *future*
      reconciliations, not one already running.
-  2. `kubectl -n exposure scale deploy/cloudflared --replicas=0`. Public
-     requests now fail at Cloudflare.
-  3. **Verify it stays off**: re-check replicas once the Kustomization's
-     `timeout` has elapsed. An in-flight reconcile that started before step 1
-     can re-apply the Deployment. If replicas came back, scale to 0 again.
-  4. Push the revert commit, then `flux reconcile source git flux-system` and
+  3. `kubectl -n exposure scale deploy/cloudflared --replicas=0`.
+  4. Confirm the connector is down:
+     `kubectl -n exposure get deploy cloudflared -o jsonpath='{.spec.replicas}/{.status.replicas}'`
+     must read `0/0`. An in-flight reconcile can still re-apply the
+     Deployment, so repeat steps 3–4 until it reads `0/0` across a full
+     Kustomization `timeout`. That's safe, because the WAF rule keeps
+     blocking the whole time.
+  5. Push the revert commit, then `flux reconcile source git flux-system` and
      confirm with `flux get sources git flux-system` that the source revision
-     **is the revert**.
-  5. Only then run `flux resume kustomization exposure`. Resuming before the
+     **is the revert**. (`exposure` reads from the `flux-system`
+     GitRepository.)
+  6. Only then run `flux resume kustomization exposure`. Resuming before the
      source has the revert re-applies the cached flag-on revision.
+  7. Disable the WAF rule only once a new flag-on commit has passed the
+     acceptance test again.
 
-  **Independent fallback**, if the cluster is unreachable or step 3 keeps
-  failing: delete the `dashboard` DNS record in the Cloudflare dashboard.
+  **Last resort**, if Cloudflare's dashboard itself is unavailable: delete the
+  `dashboard` DNS record via the API. This is slower, because resolvers cache
+  it until the TTL expires.
 
 ## Consequences
 
 - Cloudflare becomes a dependency for public reachability (it already is for
   DNS). If Cloudflare is down, the dashboard is down; the system isn't.
-- The DNS record is created outside Git in v1. Managing it as code (Terraform
-  or a DNS controller) is a later, optional chunk.
+- The DNS record and the `kill-dashboard` WAF rule are created outside Git in
+  v1, both documented in the runbook. Managing them as code (Terraform or a
+  DNS controller) is a later, optional chunk.
 
 ## Rejected alternatives
 
