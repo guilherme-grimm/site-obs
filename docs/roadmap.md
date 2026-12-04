@@ -3,7 +3,7 @@
 Sequential PRs, merged in order, each reviewed before the next starts. Code PRs
 target ~400 diff lines (500 hard cap); docs are flexible.
 
-**Class:** trivial / grunt / hard. **Domain:** owned (Go) or exploratory
+**Class:** trivial / grunt / hard, or docs (prose only, no line cap). **Domain:** owned (Go) or exploratory
 (everything k8s/infra: guided build, read-along walkthrough of every diff).
 **Author:** *op* = operator hand-codes the first working version;
 *agent* = agent implements, operator writes the skeleton when exploratory.
@@ -15,7 +15,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 
 | # | Chunk | Class | Domain | Author | ADRs |
 |---|---|---|---|---|---|
-| 1 | Foundation docs: ADRs, roadmap, README | trivial | — | agent | all |
+| 1 | Foundation docs: ADRs, roadmap, README | docs | — | agent | all |
 | 2 | **Edge**: proto, gRPC server, JetStream publish w/ acks + `Nats-Msg-Id`, OTel spans + `traceparent` header injection, `/metrics`, pprof | hard | owned | op | 0003, 0005 |
 | 3 | **Consumer**: durable pull, explicit ack, trace extraction, metrics, simulated work | grunt | owned | agent | 0003, 0005 |
 | 4 | **Local loop**: compose (NATS, VictoriaMetrics, VictoriaTraces, Grafana) + end-to-end smoke test | grunt | exploratory | agent | 0005 |
