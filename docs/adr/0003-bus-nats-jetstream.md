@@ -17,7 +17,8 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
     message count *is* queue depth, the number the dashboards and (later)
     KEDA scale on.
   - Bounded: `max_bytes` and `max_age` set so a stuck consumer can't fill the
-    disk. Exact values decided in the edge chunk.
+    disk. `max_age` is fixed at 24h (below); `max_bytes` is sized in the edge
+    chunk.
   - **Discard policy `New`**: when the stream is full, JetStream rejects new
     publishes instead of deleting stored ones. The edge maps that rejection to
     gRPC `RESOURCE_EXHAUSTED`. Backpressure is visible at the edge, and
