@@ -36,12 +36,19 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
   injected by the edge, extracted by the consumer via the OTel propagator), so
   one trace spans edge → JetStream → consumer.
 - Edge publishes with JetStream publish acks: the gRPC call returns success only
-  after the stream has stored the message.
+  after the stream has accepted the message.
+- **What an ack is worth**: JetStream acks a write before fsyncing it. The
+  filestore flushes every `sync_interval` (default 2m), and a single server has
+  no replica to recover from. Set **`sync_interval: 1s`**: an acked message
+  survives a pod kill or NATS restart, and an OS crash or power loss can lose
+  roughly the last second of acked writes. `always` (fsync per write) closes
+  the window at a throughput cost the demo doesn't need.
 
 ## Consequences
 
-- Delivery is at-least-once **within `max_age`**, and accepted messages are
-  never discarded for space (DiscardNew). Consumers must tolerate redelivery; the demo
+- Delivery is at-least-once **within `max_age`** and **across process
+  failures**; a host crash can drop up to `sync_interval` of acked writes.
+  Accepted messages are never discarded for space (DiscardNew). Consumers must tolerate redelivery; the demo
   workload is idempotent by construction (processing = metrics + simulated
   work, no external side effects).
 - Single NATS server = no bus HA. Killing the NATS pod is a different demo
