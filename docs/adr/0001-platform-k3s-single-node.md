@@ -56,7 +56,7 @@ The budget covers **everything this project runs**, in two parts:
   - **StatefulSets** (OpenBao, NATS, VictoriaMetrics single, VictoriaTraces:
     the charts' defaults) keep the default `RollingUpdate`. A StatefulSet
     replaces a pod only after the old one with the same identity is gone, so a
-    single replica never overlaps. (StatefulSet `Recreate` exists only as a
+    single replica never overlaps. (StatefulSet `Recreate` exists only as an
     alpha strategy since Kubernetes v1.37, disabled by default behind the
     `StatefulSetRecreateStrategy` feature gate; it isn't needed here.)
   - **Scaled Deployments** (edge, consumer) use `maxSurge: 0,
@@ -69,8 +69,9 @@ The budget covers **everything this project runs**, in two parts:
   terminating pods toward replicas, so a rollout or an HPA scale-down/up can
   briefly run several terminating pods next to their replacements. The budget
   carries one pod per scaled Deployment (96Mi). Anything beyond that is a
-  spike lasting at most the 10s grace period. Kubelet eviction is the backstop
-  for it, not the cap.
+  spike, bounded only in time: the 10s grace period, after which the kubelet
+  sends SIGKILL. Nothing enforces our sum during it. Kubelet eviction watches
+  node-wide `memory.available` and protects the host, not this budget.
 - HPA max replicas are part of the budget, not a tuning knob: edge max 4,
   consumer max 3.
 

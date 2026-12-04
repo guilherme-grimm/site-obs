@@ -20,7 +20,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 | 3 | **Consumer**: durable pull, explicit ack, trace extraction, metrics, simulated work | grunt | owned | agent | 0003, 0005 |
 | 4 | **Local loop**: compose (NATS, VictoriaMetrics, VictoriaTraces, Grafana) + end-to-end smoke test | grunt | exploratory | agent | 0005 |
 | 5 | **CI**: test on PR, build + push to GHCR on `main`, SHA tags | grunt | exploratory | agent | 0007 |
-| 6 | **Host bootstrap**: k3s install script (flags, secrets encryption, network policy on, kubelet reservations), CIDR check vs Coolify; **host re-snapshot** (free RAM with the MC server at its observed peak) and measured k3s + system-pod memory, recorded in ADR 0001 with the Pyroscope decision | hard | exploratory | op | 0001 |
+| 6 | **Host bootstrap**: k3s install script (flags, secrets encryption, network policy on, kubelet reservations), CIDR check vs Coolify; **host re-snapshot** (free RAM with the MC server at its observed peak) and measured k3s + system-pod memory, recorded with the Pyroscope decision in a new ADR superseding 0001's cap section | hard | exploratory | op | 0001 |
 | 7 | **Flux**: bootstrap, `deploy/` layout, namespaces, LimitRanges, PriorityClasses | grunt | exploratory | agent | 0001, 0002 |
 | 8 | **Secrets**: OpenBao (static seal) + ESO + Kubernetes auth + NetworkPolicy, runbook | hard | exploratory | op | 0006 |
 | 9 | **Workloads**: NATS JetStream HelmRelease, stream/consumer config, edge + consumer manifests | grunt | exploratory | agent | 0003 |
