@@ -59,7 +59,11 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
 - NATS `:8222` serves JSON, not Prometheus metrics, so vmagent can't scrape it
   directly. The official NATS Helm chart's **`promExporter` sidecar**
   (prometheus-nats-exporter, `:7777`) converts it, with the JetStream collector
-  on (`-jsz` for streams and consumers). vmagent scrapes `:7777`. Under
+  on. The chart's exporter container runs with `-prefix=nats` and, when
+  JetStream is enabled, `-jsz=all` (chart template
+  `files/stateful-set/prom-exporter-container.yaml`). Hence the `nats_*`
+  names below; the bare exporter's default prefix is `jetstream_`. vmagent
+  scrapes `:7777`. Under
   WorkQueue retention the three signals mean different things, and the
   dashboards label them that way:
   - `nats_stream_total_messages`: **retained queue depth**, everything not yet
