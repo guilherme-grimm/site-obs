@@ -74,7 +74,8 @@ Hostinger KVM 4 (`grimm0`): 4 vCPU, 15Gi RAM, 194G disk, shared with Coolify +
 traefik, Foundry, Umami, 4× Teamspeak and a Minecraft server (spikes ~7Gi).
 Snapshot 2026-11-30: ~5.7Gi RAM available, 78G disk free, load ~1.5.
 This project's budget: **3.25Gi RAM**: our pods' memory limits at HPA max
-during a load run, plus an unenforced allowance for k3s and its system pods.
+during a load run, plus one pod of rollout overlap per scaled Deployment, plus an
+unenforced allowance for k3s and its system pods.
 Pyroscope fits only if the box can give 3.6Gi (breakdown in ADR 0001).
 
 ## Repository layout (target)

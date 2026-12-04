@@ -1,4 +1,4 @@
-# 0001 — Platform: single-node k3s with a hard RAM budget
+# 0001 — Platform: single-node k3s with a designed RAM budget
 
 **Status:** Accepted
 
@@ -43,16 +43,26 @@ The budget covers **everything this project runs**, in two parts:
   **no limit**), local-path-provisioner (no resources set). They're counted
   at those values or estimates and re-measured after bootstrap. The cap is a
   budget we design to, not a hard limit the kernel enforces.
-- **Rollouts:** every **single-replica** Deployment uses `Recreate`, which
-  waits for the old pod to terminate before creating the new one, so no
-  overlap. That covers Flux, OpenBao, ESO, cloudflared, the proxy, NATS,
-  VictoriaMetrics, VictoriaTraces, Grafana, Pyroscope and kube-state-metrics,
-  patched with Kustomize where a chart doesn't expose `strategy`. Scaled
-  Deployments (edge, consumer) use `maxSurge: 0, maxUnavailable: 1`. That
-  still overlaps one **terminating** pod with its replacement for up to
-  `terminationGracePeriodSeconds`, so one pod limit per scaled Deployment is
-  budgeted as overlap. k3s system pods keep their default rolling strategy and
-  only roll on k3s upgrades, which run by hand outside the k6 window.
+- **Rollouts, by workload kind:**
+  - **Single-replica Deployments** (Flux controllers, ESO, cloudflared, the
+    proxy, vmagent, Grafana, kube-state-metrics, Pyroscope) use `Recreate`,
+    which waits for the old pod to terminate before creating the new one.
+    They're patched with Kustomize where a chart doesn't expose `strategy`.
+  - **StatefulSets** (OpenBao, NATS, VictoriaMetrics single, VictoriaTraces:
+    the charts' defaults) have no `Recreate`. They don't need it: a StatefulSet
+    replaces a pod only after the old one with the same identity is gone, so a
+    single replica never overlaps.
+  - **Scaled Deployments** (edge, consumer) use `maxSurge: 0,
+    maxUnavailable: 1` and `terminationGracePeriodSeconds: 10`.
+  - **DaemonSets** (node_exporter, cAdvisor) and **k3s system pods** keep their
+    default rolling strategy. Their rollouts run by hand, outside the k6
+    window.
+- **Overlap is bounded in time, not in bytes.** Kubernetes doesn't count
+  terminating pods toward replicas, so a rollout or an HPA scale-down/up can
+  briefly run several terminating pods next to their replacements. The budget
+  carries one pod per scaled Deployment (96Mi). Anything beyond that is a
+  spike lasting at most the 10s grace period. Kubelet eviction is the backstop
+  for it, not the cap.
 - HPA max replicas are part of the budget, not a tuning knob: edge max 4,
   consumer max 3.
 
