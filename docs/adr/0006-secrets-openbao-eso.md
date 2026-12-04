@@ -14,7 +14,10 @@ by injection, access scoped per consumer.
 
 - **OpenBao** (open-source Vault fork, MPL-2.0, Linux Foundation) as the
   secrets manager, single instance in-cluster.
-  - Storage: `file` backend on a local-path PVC. Single node, so Raft buys
+  - Version: **≥ 2.7.1**. Storage: **PebbleDB** backend on a local-path PVC.
+    OpenBao 2.7.0 (2026-09-23) removed the `file` backend that most older
+    single-node guides use; PebbleDB is its non-HA, durable replacement (and
+    the default in 2.7.1's packaged config). Single node, so Raft's HA buys
     nothing.
   - **Static-key auto-unseal** (`seal "static"`): the 32-byte unseal key is
     mounted from a Kubernetes Secret, so OpenBao unseals itself after restarts
