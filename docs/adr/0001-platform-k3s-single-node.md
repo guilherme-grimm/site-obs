@@ -78,18 +78,20 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | VictoriaTraces | ~150Mi | 192Mi | |
 | Grafana | ~150Mi | 192Mi | |
 | Pyroscope | ~300Mi | 384Mi | first to shed |
-| **Total, no load run** | **~2.24Gi** | **~2.96Gi** | |
-| k6 during a run | ~250Mi | 320Mi | |
-| **Total, during a run** | **~2.49Gi** | **~3.27Gi** | |
+| **Total, no load run** | **2240Mi (~2.19Gi)** | **3012Mi (~2.94Gi)** | |
+| k6 during a run | ~250Mi | 300Mi | |
+| **Total, during a run** | **2490Mi (~2.43Gi)** | **3312Mi (~3.23Gi)** | |
+
+Units: Mi and Gi are binary (1Gi = 1024Mi), matching Kubernetes quantities.
 
 ### Cap: 3.25Gi, k3s included
 
 The original 2.5Gi cap was set against steady estimates, which the rule above
-rejects. With honest limits the stack needs ~3.0Gi at rest and ~3.3Gi during a
-nightly run. The cap is **3.25Gi**, met by trimming k6's limit to fit (it's the
-lowest priority and runs at night). If a host re-snapshot before the bootstrap
-chunk shows less headroom (MC peak vs. free memory), Pyroscope moves to v2
-first (−384Mi → ~2.9Gi peak).
+rejects. With honest limits the stack needs ~2.94Gi at rest and ~3.23Gi during
+a nightly run. The cap is **3.25Gi (3328Mi)**, with 16Mi of headroom at the run
+peak. k6's limit is 300Mi to fit (it's the lowest priority and runs at night).
+If a host re-snapshot before the bootstrap chunk shows less headroom (MC peak
+vs. free memory), Pyroscope moves to v2 first (−384Mi → 2928Mi, ~2.86Gi peak).
 
 Shedding order at runtime: Pyroscope off → lower trace sampling → lower HPA max
 replicas.
