@@ -100,7 +100,9 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | NATS JetStream + exporter sidecar | ~80Mi | 128Mi | |
 | edge (max 4) + consumer (max 3) | ~210Mi | 336Mi | 48Mi each, at HPA max |
 | VictoriaMetrics single + vmagent | ~210Mi | 352Mi | |
-| node_exporter + cAdvisor + kube-state-metrics | ~190Mi | 256Mi | |
+| node_exporter | ~20Mi | 32Mi | DaemonSet |
+| cAdvisor | ~120Mi | 160Mi | DaemonSet; upstream requests 400Mi, trimmed flags, measured at bootstrap (ADR 0005) |
+| kube-state-metrics | ~50Mi | 64Mi | |
 | VictoriaTraces | ~150Mi | 192Mi | |
 | Grafana | ~150Mi | 192Mi | |
 | rollout overlap (1 terminating edge + 1 consumer) | — | 96Mi | scaled Deployments only |

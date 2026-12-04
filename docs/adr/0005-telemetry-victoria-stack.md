@@ -21,17 +21,31 @@ inside the RAM budget (ADR 0001).
   autoscaling stories).
 - **cAdvisor is a standalone DaemonSet, not the kubelet's built-in one.** The
   kubelet's embedded cAdvisor only sees k3s's containerd, so Docker tenants
-  would be missing. The standalone one follows upstream's quick start:
-  `/` (ro), `/var/run`, `/sys` (ro), `/var/lib/docker` (ro), `/dev/disk`
-  (ro), **`privileged`**, and `/dev/kmsg`.
-  **Security note: this is a privileged pod with the Docker socket.**
-  `/var/run` includes `docker.sock`, and access to that socket is root on the
-  host; a read-only mount doesn't prevent API calls over it. `privileged`
-  removes the remaining isolation. Mitigations: no `hostNetwork`, so the
-  NetworkPolicy applies; ingress from vmagent to the scrape port only; a
-  pinned image digest. Accepted as the price of the whole-VPS dashboard.
-  Dropping Docker-tenant visibility removes the socket mount, and dropping
-  disk/kmsg metrics removes `privileged`.
+  would be missing. It follows upstream's **Kubernetes** DaemonSet
+  (`deploy/kubernetes/base/daemonset.yaml`), not the Docker quick start: all
+  read-only mounts of `/` (as `/rootfs`), `/var/run`, `/sys`,
+  `/var/lib/docker` and `/dev/disk`; **not privileged**; no `/dev/kmsg`;
+  `automountServiceAccountToken: false`.
+  - **Memory:** upstream's manifest requests 400Mi (limit 2000Mi), sized for
+    big nodes. We plan a **160Mi** limit with `--docker_only`, a 30s
+    `--housekeeping_interval` and unused metric families turned off
+    (`--disable_metrics`), and measure it at bootstrap. If it doesn't fit, it
+    gets shed: the whole-VPS dashboard falls back to node_exporter (host
+    totals, no per-tenant split).
+  - **Split of duties:** `--docker_only` makes the standalone cAdvisor report
+    Docker containers (the other tenants) plus the root cgroup only. k3s pods
+    come from the kubelet's built-in cAdvisor endpoint (`/metrics/cadvisor`),
+    which vmagent scrapes as well.
+  - **Security note: this pod can reach the Docker socket.** The `/var/run`
+    mount contains `docker.sock`, and access to that socket is root on the
+    host; a read-only mount doesn't prevent API calls over it. Dropping
+    Docker-tenant visibility means removing the `/var/run` mount itself, not
+    some separate socket mount.
+  - **Network:** no `hostNetwork`. A NetworkPolicy allows ingress to the
+    scrape port from vmagent only, except that Kubernetes NetworkPolicy
+    **always allows traffic from the pod's own node**. Processes on the host
+    can reach it regardless; they're already root-equivalent there.
+  - Pinned image digest. Accepted as the price of the whole-VPS dashboard.
 - Retention: **30d**.
 - Go services expose Prometheus-format `/metrics` via `client_golang`.
 
