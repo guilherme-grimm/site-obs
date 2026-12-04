@@ -64,12 +64,15 @@ project the user-visible surface is the public URL, so:
   reachable over Tailscale only.
 - **Chunk 14 lands in two commits**:
   1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
-     catch-all `http_status:404` rule. **Flag off.** The acceptance test's
-     pre-flag target runs here, and the `kill-dashboard` WAF rule is created
-     (disabled) and tested once by enabling it against the catch-all and
-     disabling it again.
-  2. **Flag on**: adds the public hostname rule. The DNS record is created once
-     (`cloudflared tunnel route dns`, documented in the runbook).
+     catch-all `http_status:404` rule. **Flag off.** The proxied DNS record is
+     created here, once (`cloudflared tunnel route dns`, documented in the
+     runbook). That's safe, because the only rule behind it is the 404
+     catch-all. With traffic now reaching Cloudflare for the hostname, the
+     `kill-dashboard` WAF rule is created and tested: enabled, a public
+     request gets Cloudflare's 403 instead of the tunnel's 404; then
+     disabled again. The acceptance test's pre-flag target runs here too.
+  2. **Flag on**: adds the public hostname ingress rule. That rule *is* the
+     flag; the DNS record already exists.
 - **How config changes take effect**: cloudflared reads its config file at
   startup only. The config is a Kustomize `configMapGenerator` (hash-suffixed
   name), so any change renames the ConfigMap, changes the Deployment's pod
@@ -99,8 +102,8 @@ project the user-visible surface is the public URL, so:
      refresh the `flux-system` source. Confirm that the source revision **is
      the revert** before resuming `exposure`. Resuming first re-applies the
      cached flag-on revision.
-  4. **Re-open in a fixed order:** a new flag-on commit passes the pre-flag
-     test; disable the WAF rule; run the post-flag test immediately;
+  4. **Re-open in a fixed order:** the pre-flag test passes against the
+     proxy, before the new flag-on commit merges; disable the WAF rule; run the post-flag test immediately;
      re-enable the rule on any failure. With the rule on, the public test only
      ever sees Cloudflare's 403, so it can't be the gate while blocked.
 
