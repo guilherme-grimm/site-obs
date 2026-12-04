@@ -13,6 +13,11 @@ fails and someone hears about it.
 - **k6** running **in-cluster** as a Kubernetes `CronJob`, nightly, at a low
   traffic hour for the box. Scenarios live in `load/` and hit the edge's
   ClusterIP over gRPC.
+- **One run per night, never retried**: `backoffLimit: 0` (the Job default of
+  6 would re-run a failed load test up to six times on a shared box),
+  `concurrencyPolicy: Forbid`, `restartPolicy: Never`, and an
+  `activeDeadlineSeconds` cap on runtime. A failed run is a result, not
+  something to retry.
 - **Thresholds are the SLOs** (e.g. p99 latency, error rate). A breached
   threshold makes k6 exit non-zero, so the Job fails. Exact objectives decided
   in the load chunk, after the first baseline runs.
