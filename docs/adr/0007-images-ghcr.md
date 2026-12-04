@@ -10,8 +10,13 @@ versioning scheme where "what's running" is answerable from the repo alone.
 ## Decision
 
 - **GitHub Actions** builds on push to `main` (and runs tests on PRs).
-- Images pushed to **GHCR**: `ghcr.io/guilherme-grimm/site-obs/{edge,consumer}`,
-  public packages, so the cluster needs no pull secret.
+- Images pushed to **GHCR**: `ghcr.io/guilherme-grimm/site-obs/{edge,consumer}`.
+  GHCR creates a package **private** on first publish. **One-time runbook step
+  per package:** after the first CI
+  push, Package settings → Change visibility → Public (irreversible). From
+  then on the cluster pulls anonymously, with no pull secret. Until it's done,
+  pods sit in `ImagePullBackOff`. The CI chunk's acceptance check is an
+  anonymous `docker pull` of each image.
 - **Tags are the full git SHA.** `latest` is never referenced by a manifest.
 - Multi-stage build → distroless static base, non-root. Platform `linux/amd64`
   (confirm with `uname -m` on the host during bootstrap).
