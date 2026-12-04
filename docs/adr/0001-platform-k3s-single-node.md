@@ -70,8 +70,10 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 - CPU requests stay below CPU limits, so pods are **Burstable, not Guaranteed**,
   on purpose: Burstable `oom_score_adj` = `1000 − 1000 × memRequest /
   nodeMemory`, ~975–997 for our pod sizes (48–384Mi) on a 15Gi node. **If the host hits a
-  kernel OOM, our pods die before the box's other tenants.** This project is the
-  guest on this box.
+  kernel OOM, our pods are the likely first victims**, ahead of tenants at the
+  Docker default of 0. That's a mitigation, not a guarantee: once our pods are
+  gone and pressure continues, the kernel kills another tenant. This project is
+  the guest on this box.
 - Before install: verify k3s pod/service CIDRs (`10.42.0.0/16`, `10.43.0.0/16`)
   don't collide with Coolify's Docker networks; override if they do.
 
