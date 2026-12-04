@@ -31,27 +31,26 @@ admin and editing are never reachable from the internet.
      form over the port-forward path, never with Basic auth.
   3. Anonymous users get the Viewer role in a dedicated public org; write APIs
      are denied by role.
-  - **Acceptance test (chunk 14), before the flag goes on.** It gates commit
-    2. Run it over Tailscale against the **proxy**; names are the planned
-    ones, fixed in chunk 14:
-
-    ```sh
-    kubectl -n exposure port-forward svc/public-proxy 8080:80 &
-    H='Host: dashboard.guilherme.systems'; U=http://localhost:8080
-    # each credential path must NOT reach admin: expect 401/403, never 200
-    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -u "admin:$ADMIN_PW"                   $U/api/admin/settings
-    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -H "Authorization: Bearer $SA_TOKEN"  $U/api/admin/settings
-    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" -H "Cookie: grafana_session=$ADMIN_SESSION" $U/api/admin/settings
-    # and anonymous viewing still works: expect 200
-    curl -s -o /dev/null -w '%{http_code}\n' -H "$H" $U/api/dashboards/uid/$PUBLIC_DASH_UID
-    ```
-
-    `$ADMIN_SESSION` is a live admin `grafana_session` cookie, taken from a
-    browser login over the admin port-forward. The cookie check proves the
-    proxy strips `Cookie`, not just `Authorization`.
-  - **Post-check after flag on:** the same four requests against
-    `https://dashboard.guilherme.systems`. Any admin request returning 200
-    triggers the emergency kill switch.
+  - **Exposure acceptance test (requirements; the script is
+    `scripts/exposure-acceptance.sh`, written and run in chunk 14).** It proves
+    that no credential reaches Grafana through the public path:
+    - **Credential cases**, each sent to `/api/admin/settings` with
+      `Host: dashboard.guilherme.systems`: Basic auth as admin; an admin
+      service-account bearer token; a live admin `grafana_session` cookie (this
+      proves the proxy strips `Cookie`, not just `Authorization`). **Pass:**
+      each returns 401 or 403.
+    - **Positive case:** an anonymous request for a public dashboard returns
+      200.
+    - **Fail-closed:** any other status (including a connection failure or a
+      timeout), any unset input, or a tunnel/port-forward that isn't confirmed
+      up before the first request **fails the test**. "Not 200" is not a pass.
+    - **No secret in argv:** credentials are passed through files or stdin,
+      never on the command line, where `ps` would show them.
+    - **Two targets, same cases:** (a) **pre-flag**, over Tailscale, against
+      the proxy via port-forward. This gates the flag-on commit. (b)
+      **Post-flag**, against `https://dashboard.guilherme.systems`, with the
+      WAF kill rule disabled. Any failure re-enables the rule (emergency
+      kill switch, step 1).
 - **Admin path:** Tailscale to the host, then `kubectl port-forward` to Grafana.
   The same path is used for manual chaos (`kubectl delete pod`). Nothing
   admin-only is exposed through the tunnel.
@@ -65,8 +64,10 @@ project the user-visible surface is the public URL, so:
   reachable over Tailscale only.
 - **Chunk 14 lands in two commits**:
   1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
-     catch-all `http_status:404` rule. **Flag off.** The acceptance test above
-     runs here, over Tailscale.
+     catch-all `http_status:404` rule. **Flag off.** The acceptance test's
+     pre-flag target runs here, and the `kill-dashboard` WAF rule is created
+     (disabled) and tested once by enabling it against the catch-all and
+     disabling it again.
   2. **Flag on**: adds the public hostname rule. The DNS record is created once
      (`cloudflared tunnel route dns`, documented in the runbook).
 - **How config changes take effect**: cloudflared reads its config file at
@@ -80,33 +81,28 @@ project the user-visible surface is the public URL, so:
 - **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
   source interval + Kustomization interval + one rollout (minutes; trigger
   with `flux reconcile kustomization exposure --with-source` to skip the wait).
-- **Kill switch, emergency.** Step 1 is immediate and independent of the
-  cluster and of Git. The rest is cleanup, done with the route already
-  blocked.
-  1. **Enable the pre-created WAF rule.** A Cloudflare WAF custom rule named
-     `kill-dashboard`, expression `http.host eq "dashboard.guilherme.systems"`,
-     action **Block**, exists from chunk 14 on, **disabled**. Toggling it on
-     blocks every public request at Cloudflare's edge within seconds,
-     whatever state the cluster or Flux is in. (The free plan allows 5
-     custom rules; this uses one. It lives outside Git, by decision; the
-     runbook records it.)
-  2. `flux suspend kustomization exposure`. This stops *future*
-     reconciliations, not one already running.
-  3. `kubectl -n exposure scale deploy/cloudflared --replicas=0`.
-  4. Confirm the connector is down:
-     `kubectl -n exposure get deploy cloudflared -o jsonpath='{.spec.replicas}/{.status.replicas}'`
-     must read `0/0`. An in-flight reconcile can still re-apply the
-     Deployment, so repeat steps 3–4 until it reads `0/0` across a full
-     Kustomization `timeout`. That's safe, because the WAF rule keeps
-     blocking the whole time.
-  5. Push the revert commit, then `flux reconcile source git flux-system` and
-     confirm with `flux get sources git flux-system` that the source revision
-     **is the revert**. (`exposure` reads from the `flux-system`
-     GitRepository.)
-  6. Only then run `flux resume kustomization exposure`. Resuming before the
-     source has the revert re-applies the cached flag-on revision.
-  7. Disable the WAF rule only once a new flag-on commit has passed the
-     acceptance test again.
+- **Kill switch, emergency (requirements; the runbook script is
+  `scripts/kill-dashboard.sh`, written and run in chunk 14).**
+  1. **Block at the edge first.** Enable the pre-created Cloudflare WAF custom
+     rule `kill-dashboard` (`http.host eq "dashboard.guilherme.systems"`,
+     action **Block**). It exists from chunk 14 on, disabled. It works
+     whatever state the cluster or Flux is in. The free plan allows 5 custom
+     rules; this uses one. It lives outside Git by decision, and the runbook
+     records it.
+  2. **Then clean up the cluster, with the route already blocked.** Suspend the
+     `exposure` Kustomization and scale cloudflared to 0. **Pass condition:**
+     no cloudflared pods exist, counted by label, across one full Kustomization
+     `timeout`. An in-flight reconcile can re-apply the Deployment after the
+     suspend, so the check repeats the scale-down until it holds. Replica
+     fields aren't the check, because `status.replicas` is omitted at 0.
+  3. **Recover only through Git.** Push the revert of the flag-on commit and
+     refresh the `flux-system` source. Confirm that the source revision **is
+     the revert** before resuming `exposure`. Resuming first re-applies the
+     cached flag-on revision.
+  4. **Re-open in a fixed order:** a new flag-on commit passes the pre-flag
+     test; disable the WAF rule; run the post-flag test immediately;
+     re-enable the rule on any failure. With the rule on, the public test only
+     ever sees Cloudflare's 403, so it can't be the gate while blocked.
 
   **Last resort**, if Cloudflare's dashboard itself is unavailable: delete the
   `dashboard` DNS record via the API. This is slower, because resolvers cache

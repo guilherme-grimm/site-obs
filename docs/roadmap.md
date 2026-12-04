@@ -28,7 +28,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 | 11 | **Traces**: VictoriaTraces + OTLP wiring, 7d | grunt | exploratory | agent | 0005 |
 | 12 | **Grafana as code** (private, Tailscale only): datasources, correlations, anonymous public org prepared | grunt | exploratory | agent | 0004, 0005 |
 | 13 | **Dashboards**: per-service + whole-VPS | grunt | exploratory | agent | 0005 |
-| 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off, auth acceptance test over Tailscale); commit 2 hostname rule + DNS (flag on, public post-check); runbook incl. both kill switches | hard | exploratory | op | 0004 |
+| 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off); `scripts/exposure-acceptance.sh` and `scripts/kill-dashboard.sh` written and run; `kill-dashboard` WAF rule created disabled and tested; pre-flag acceptance over Tailscale. Commit 2 hostname rule + DNS (flag on), post-flag acceptance | hard | exploratory | op | 0004 |
 | 15 | **Load + SLO**: k6 scenarios, CronJob, thresholds, SLO dashboard, email alerting | hard | exploratory | op | 0008 |
 | 17 | **Autoscaling**: CPU HPA for edge + consumer | grunt | exploratory | agent | 0001 |
 | 18 | **First demo**: manual kill-a-pod during a k6 run + postmortem | docs | — | op | 0008 |
