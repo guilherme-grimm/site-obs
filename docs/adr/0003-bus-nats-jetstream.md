@@ -18,8 +18,17 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
     KEDA scale on.
   - Bounded: `max_bytes` and `max_age` set so a stuck consumer can't fill the
     disk. Exact values decided in the edge chunk.
-  - Dedup window enabled; edge sets `Nats-Msg-Id` so retried publishes don't
-    double-count.
+  - **Discard policy `New`**: when the stream is full, JetStream rejects new
+    publishes instead of deleting stored ones. The edge maps that rejection to
+    gRPC `RESOURCE_EXHAUSTED`. Backpressure is visible at the edge, and
+    `max_bytes` never drops an accepted message. (The default, `Old`, would
+    silently delete the oldest unacked messages.)
+  - **`max_age` is a loss boundary**: messages older than `max_age` are deleted
+    whether acked or not. Set it to 24h, far beyond any demo outage; the
+    delivery guarantee below holds only while consumers recover within it.
+  - Dedup: edge sets `Nats-Msg-Id`; JetStream drops a duplicate only if it
+    arrives **within the stream's `duplicate_window`** (default 2m). A retry
+    after the window is stored again; consumers tolerate that (see below).
 - One **durable pull consumer** shared by the consumer replicas, **explicit
   ack**, finite `ack_wait` and `max_ack_pending`. Unacked messages from a
   killed pod are redelivered after `ack_wait`, which is visible on the graphs.
@@ -31,14 +40,18 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
 
 ## Consequences
 
-- Delivery is at-least-once. Consumers must tolerate redelivery; the demo
+- Delivery is at-least-once **within `max_age`**, and accepted messages are
+  never discarded for space (DiscardNew). Consumers must tolerate redelivery; the demo
   workload is idempotent by construction (processing = metrics + simulated
   work, no external side effects).
 - Single NATS server = no bus HA. Killing the NATS pod is a different demo
   (publish errors at the edge, recovery on restart) and must be described as
   such.
-- NATS exposes monitoring on `:8222`; the official exporter or VictoriaMetrics
-  scrape config covers stream/consumer metrics.
+- NATS `:8222` serves JSON, not Prometheus metrics, so vmagent can't scrape it
+  directly. The official NATS Helm chart's **`promExporter` sidecar**
+  (prometheus-nats-exporter, `:7777`) converts it, with the JetStream collector
+  on (`-jsz` for streams and consumers). vmagent scrapes `:7777`; queue depth
+  arrives as `nats_stream_total_messages` / `nats_consumer_num_pending`.
 
 ## Rejected alternatives
 
