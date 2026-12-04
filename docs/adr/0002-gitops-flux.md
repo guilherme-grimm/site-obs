@@ -5,7 +5,7 @@
 ## Context
 
 Delivery is part of the artifact: the cluster state must be readable in a public
-repo, and every change must be a commit. The RAM budget (ADR 0001) is ~2.5Gi.
+repo, and every change must be a commit. The RAM cap (ADR 0001) is 3.25Gi, k3s included.
 
 ## Decision
 
@@ -34,6 +34,6 @@ repo, and every change must be a commit. The RAM budget (ADR 0001) is ~2.5Gi.
 ## Rejected alternatives
 
 - **ArgoCD**: the UI is nice and the RAM isn't. Estimated 0.5–1Gi with
-  repo-server + redis + application controller, a third of the whole budget.
+  repo-server + redis + application controller, a third of the whole cap.
 - **Push-based CI deploys (`kubectl apply` from Actions)**: needs cluster
   credentials in CI and isn't GitOps.
