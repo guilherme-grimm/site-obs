@@ -30,11 +30,20 @@ by injection, access scoped per consumer.
     (`secret/cloudflared/*`, `secret/grafana/*`, ...).
 - **External Secrets Operator** syncs OpenBao values into ordinary Kubernetes
   Secrets that workloads mount as env or files.
-  - Uses ESO's `vault` provider against OpenBao's Vault-compatible API.
-  - Authenticates with OpenBao's **Kubernetes auth method**: ESO's
-    ServiceAccount token, validated through TokenReview. No static OpenBao
+  - Uses ESO's **native `openbao` provider** with `auth.kubernetes` (added in
+    external-secrets PR #6591, merged 2026-08-13; pin the first release that
+    contains it, checked against release notes in the secrets chunk).
+  - **Per-namespace identity**: each namespace gets a namespaced `SecretStore`
+    with `serviceAccountRef` pointing at a ServiceAccount in that namespace.
+    ESO requests a token for it (TokenRequest), and OpenBao validates it
+    through TokenReview. The provider rejects using the controller's own
+    token, which is why it's chosen over the `vault` provider. With one shared
+    controller identity, per-namespace roles would scope nothing.
+  - One OpenBao role per namespace, bound to that namespace's ServiceAccount,
+    with a read-only policy on that namespace's path prefix. No static OpenBao
     token stored anywhere.
-  - One OpenBao role + read-only policy per namespace.
+  - Namespaced `SecretStore`s only, no `ClusterSecretStore`, so one namespace
+    can't reference another's role.
   - Controller only (webhook and cert-controller disabled) to save RAM.
 - **Bootstrap secrets that live outside OpenBao**, created by hand once and
   documented in the runbook:
