@@ -32,13 +32,20 @@ admin and editing are never reachable from the internet.
   3. Anonymous users get the Viewer role in a dedicated public org; write APIs
      are denied by role.
   - **Exposure acceptance test (requirements; the script is
-    `scripts/exposure-acceptance.sh`, written and run in chunk 14).** It proves
-    that no credential reaches Grafana through the public path:
+    `scripts/exposure-acceptance.sh`, written and run in chunk 14).** Scope: it
+    covers every credential carrier Grafana accepts in this configuration,
+    which is why the configuration is part of the requirement:
+    - **Precondition:** every other Grafana auth method stays off
+      (`auth.proxy`, `auth.jwt`, OAuth providers, anonymous admin). The test
+      reads the effective settings from the admin API, over the admin path,
+      and fails if any is enabled. Enabling one later means adding its case
+      here first.
     - **Credential cases**, each sent to `/api/admin/settings` with
-      `Host: dashboard.guilherme.systems`: Basic auth as admin; an admin
-      service-account bearer token; a live admin `grafana_session` cookie (this
-      proves the proxy strips `Cookie`, not just `Authorization`). **Pass:**
-      each returns 401 or 403.
+      `Host: dashboard.guilherme.systems`: Basic auth as admin (proves
+      `auth.basic` is off); an admin service-account bearer token (proves the
+      proxy strips `Authorization`); a live admin `grafana_session` cookie
+      (proves the proxy strips `Cookie`). **Pass:** each returns 401 or
+      403.
     - **Positive case:** an anonymous request for a public dashboard returns
       200.
     - **Fail-closed:** any other status (including a connection failure or a
@@ -65,8 +72,8 @@ project the user-visible surface is the public URL, so:
 - **Chunk 14 lands in two commits**:
   1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
      catch-all `http_status:404` rule. **Flag off.** The proxied DNS record is
-     created here, once (`cloudflared tunnel route dns`, documented in the
-     runbook). That's safe, because the only rule behind it is the 404
+     created here, once (`cloudflared tunnel route dns`, recorded in
+     `docs/runbooks/exposure.md`). That's safe, because the only rule behind it is the 404
      catch-all. With traffic now reaching Cloudflare for the hostname, the
      `kill-dashboard` WAF rule is created and tested: enabled, a public
      request gets Cloudflare's 403 instead of the tunnel's 404; then
@@ -90,8 +97,8 @@ project the user-visible surface is the public URL, so:
      rule `kill-dashboard` (`http.host eq "dashboard.guilherme.systems"`,
      action **Block**). It exists from chunk 14 on, disabled. It works
      whatever state the cluster or Flux is in. The free plan allows 5 custom
-     rules; this uses one. It lives outside Git by decision, and the runbook
-     records it.
+     rules; this uses one. It lives outside Git by decision, and
+     `docs/runbooks/exposure.md` records it.
   2. **Then clean up the cluster, with the route already blocked.** Suspend the
      `exposure` Kustomization and scale cloudflared to 0. **Pass condition:**
      no cloudflared pods exist, counted by label, across one full Kustomization
@@ -102,9 +109,11 @@ project the user-visible surface is the public URL, so:
      refresh the `flux-system` source. Confirm that the source revision **is
      the revert** before resuming `exposure`. Resuming first re-applies the
      cached flag-on revision.
-  4. **Re-open in a fixed order:** the pre-flag test passes against the
-     proxy, before the new flag-on commit merges; disable the WAF rule; run the post-flag test immediately;
-     re-enable the rule on any failure. With the rule on, the public test only
+  4. **Re-open in a fixed order:** (a) the pre-flag test passes against the
+     proxy; (b) merge the new flag-on commit, reconcile `exposure` with its
+     source, and wait until the new cloudflared pod is Ready; (c) disable
+     the WAF rule; (d) run the post-flag test; (e) re-enable the rule on any
+     failure. With the rule on, the public test only
      ever sees Cloudflare's 403, so it can't be the gate while blocked.
 
   **Last resort**, if Cloudflare's dashboard itself is unavailable: delete the
@@ -116,8 +125,9 @@ project the user-visible surface is the public URL, so:
 - Cloudflare becomes a dependency for public reachability (it already is for
   DNS). If Cloudflare is down, the dashboard is down; the system isn't.
 - The DNS record and the `kill-dashboard` WAF rule are created outside Git in
-  v1, both documented in the runbook. Managing them as code (Terraform or a
-  DNS controller) is a later, optional chunk.
+  v1. Both are recorded (record id, rule name and expression, how to toggle
+  it) in `docs/runbooks/exposure.md`, delivered in chunk 14. Managing them as
+  code (Terraform or a DNS controller) is a later, optional chunk.
 
 ## Rejected alternatives
 
