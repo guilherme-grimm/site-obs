@@ -1,107 +1,98 @@
-# site_obs — the portfolio that runs
+# site-obs — the portfolio that runs
 
-> Status: **concept doc** — idea, architecture sketch, constraints and decisions.
-> Detailed engineering (manifests, images, configs, build order) happens in a
-> dedicated session later. This file is the anchor for that session.
+A miniature event-driven Go pipeline running on a shared VPS, delivered by
+GitOps, load-tested nightly against SLOs, with **public, viewer-only
+dashboards as receipts** at `dashboard.guilherme.systems` (not live yet).
+
+> Status: **foundation**. Decisions are recorded in [`docs/adr/`](docs/adr/);
+> build order is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Why
 
-The static portfolio ([guilherme.systems](https://guilherme.systems)) tells stories:
-one event enters → 800/s per pod → pods scale → kill a pod → every hop visible.
-This project makes those stories **live**. A miniature of the same event-driven
-pipeline runs on the VPS, deployed via GitOps, load-tested on a schedule, with
-public dashboards as receipts — hosted at **dashboard.guilherme.systems**.
-
-Career framing: this is the artifact for the *production engineer / full-cycle
-ownership* positioning — proof of "I build it, I run it, I instrument it."
-LinkedIn Featured material; the URL does the talking.
-
-## Concept
-
-A small Go distributed system mirroring the C6 ingest story at toy scale:
-
-- **gRPC edge** (ingest) → **NATS** → **consumers** (process/ack)
-- 3 producer pods, 2 consumer pods (HPA can grow/shrink them)
-- Deliberate failure demos: kill a pod mid-burst, watch NATS absorb the backlog,
-  watch the scheduler bring it back — mirroring case file 04
-- Load runs on a schedule (k6, nightly-ish), not constantly — the VPS is shared
+The static portfolio ([guilherme.systems](https://guilherme.systems)) tells
+stories: one event enters → 800/s per pod → pods scale → kill a pod → every hop
+visible. This project makes those stories **live**: "I build it, I run it, I
+instrument it."
 
 The Go service is just the workload that generates telemetry. The product is
-the **operating story**: GitOps delivery, SLO-gated load tests, live profiling,
-public dashboards, and short postmortems published when things get broken on
-purpose.
+the **operating story**: GitOps delivery, SLO-gated load tests, traces across
+the bus, live profiling, public dashboards, and short postmortems published
+when things get broken on purpose.
 
-## Live VPS constraints (snapshot 2026-11-30)
+## Architecture
 
-Box: Hostinger KVM 4 (`ssh grimm0`), 4 cores, 15Gi RAM, 194G disk.
+```
+            nightly CronJob
+   k6 ────────────────────────┐
+                              ▼
+                    ┌──────────────────┐   publish + ack    ┌─────────────────┐
+                    │ edge (gRPC) ×3   │ ─────────────────▶ │ NATS JetStream  │
+                    └──────────────────┘   traceparent hdr  │ stream INGEST   │
+                                                            │ (WorkQueue)     │
+                    ┌──────────────────┐   durable pull     └─────────────────┘
+                    │ consumer ×2      │ ◀──────────────────────────┘
+                    └──────────────────┘   explicit ack
 
-| Metric | Value |
-|---|---|
-| RAM total / used | 15Gi / 9.3Gi |
-| RAM available | **~5.7Gi** |
-| Swap | 8Gi, barely touched |
-| Load (4 cores) | ~1.5 |
-| Disk free | 78G (60% used) |
+  metrics ─▶ vmagent ─▶ VictoriaMetrics ─┐
+  traces  ─▶ OTLP ────▶ VictoriaTraces ──┼─▶ Grafana ─▶ cloudflared ─▶ public (viewer-only)
+  profiles ─▶ push ───▶ Pyroscope ───────┘      ▲
+                                                └── admin: Tailscale + port-forward
 
-Existing tenants: Coolify stack + traefik, Foundry, Umami, 4× Teamspeak, MC
-server (spikes to ~7Gi when fully loaded — the box's main RAM competitor).
-**RAM budget for this project: cap ~2.5Gi total for the whole stack.**
+  platform: k3s (single node) · Flux · OpenBao + External Secrets Operator
+```
 
-## Stack decisions (made so far)
-
-- **k3s**, not full k8s — single node; the story is pod lifecycle + HPA, not
-  multi-node scheduling
-- **VictoriaMetrics**, not Prometheus — same query language, Grafana doesn't
-  care, fraction of the RAM. Confirmed preference.
-- **Pyroscope** for continuous profiling — the flame graphs under k6 load are
-  the best part of the demo (fallback if RAM-tight: Parca)
-- **k6** over vegeta — scenarios + thresholds as SLO gates; a failed threshold
-  fails the run and notifies. Sits on a cron, results land on the dashboard.
-- **gRPC** internal transport (REST/OpenAPI is already all over the résumé;
-  gRPC + protobuf adds the new keyword)
-- **Grafana exposure**: public **viewer-only** anonymous org at
-  dashboard.guilherme.systems; admin/editing only over Tailscale, never public
-- **GitOps**: manifests in a public repo from day one, deployed via ArgoCD/Flux
-  (or k3s-side equivalent) — the repo is part of the artifact
+| Concern | Choice | ADR |
+|---|---|---|
+| Platform | single-node k3s, hard 3.25Gi RAM cap (k3s included) | [0001](docs/adr/0001-platform-k3s-single-node.md) |
+| Delivery | Flux | [0002](docs/adr/0002-gitops-flux.md) |
+| Bus | NATS JetStream | [0003](docs/adr/0003-bus-nats-jetstream.md) |
+| Exposure | Cloudflare Tunnel, public route = feature flag | [0004](docs/adr/0004-exposure-cloudflare-tunnel.md) |
+| Telemetry | VictoriaMetrics, VictoriaTraces, Pyroscope | [0005](docs/adr/0005-telemetry-victoria-stack.md) |
+| Secrets | OpenBao + ESO | [0006](docs/adr/0006-secrets-openbao-eso.md) |
+| Images | GitHub Actions → GHCR, SHA tags | [0007](docs/adr/0007-images-ghcr.md) |
+| Load / SLOs | in-cluster k6, email alerts | [0008](docs/adr/0008-load-tests-slo-gates.md) |
 
 ## Dashboards
 
-1. **Per-service** — ingest gRPC rates, latency p50/p95/p99, NATS publish lag,
-   consumer ack rate, queue depth
-2. **SLO / error-budget** — the run's thresholds over time (p99 < X, error
-   rate < Y), burn rate, pass/fail per nightly k6 run
-3. **Whole VPS** — node_exporter + cAdvisor: everything on the box, including
-   the other tenants (typer, the sites, MC when it runs) — makes the meta
-   dashboard real instead of demo-only
-4. **Profiles** — Pyroscope CPU flame graphs, visibly changing during load runs
+1. **Per-service**: edge gRPC rate, latency p50/p95/p99, publish errors,
+   consumer ack rate, redeliveries, queue depth.
+2. **SLO / error budget**: thresholds per nightly k6 run, burn rate, pass/fail.
+3. **Whole VPS**: node_exporter + cAdvisor, every tenant on the box (Coolify
+   apps, the sites, the MC server when it runs), not just this project.
+4. **Profiles**: Pyroscope CPU flame graphs changing under load.
 
-Synergy: graph-go can autodiscover the whole deployment and render the live
-topology — same domain family, cross-links the OSS project.
+## Honest claims
 
-## Known risks / open questions (resolve in engineering mode)
+- Single node: "kill a pod" shows **restart + JetStream backlog/redelivery**,
+  not rescheduling across nodes.
+- Load is generated **in-cluster**: numbers measure the service, not the
+  internet path, and k6 shares the 4 cores with the system under test.
 
-- **Traefik conflict**: Coolify's proxy owns 80/443 on the host. k3s ships its
-  own traefik — must be disabled and routed behind the existing proxy, or the
-  demo exposed another way. Needs a concrete decision.
-- DNS for dashboard.guilherme.systems (and where the zone is managed).
-- VM retention limits so metrics don't eat the 78G free disk (e.g. 30d).
-- MC server RAM spikes vs the ~5.7Gi available — define eviction/fallback
-  priorities, maybe memory limits on demo namespaces.
-- Whether OTel traces are in v1 or deferred (VM covers metrics; tracing adds
-  a collector + backend — RAM question).
-- Single-node k3s: what exactly the "kill a pod" demo shows (restart/backlog
-  behavior, not rescheduling across nodes) — phrase claims honestly.
+## Host
 
-## Deliverables / artifacts
+Hostinger KVM 4 (`grimm0`): 4 vCPU, 15Gi RAM, 194G disk, shared with Coolify +
+traefik, Foundry, Umami, 4× Teamspeak and a Minecraft server (spikes ~7Gi).
+Snapshot 2026-11-30: ~5.7Gi RAM available, 78G disk free, load ~1.5.
+This project's cap: **3.25Gi RAM, k3s included**, as the sum of memory limits
+at HPA max during a load run (breakdown in ADR 0001).
 
-- Public GitOps repo (app + manifests + k6 scenarios)
-- dashboard.guilherme.systems — public, viewer-only
-- Short postmortem-style writeups on guilherme.systems ("I killed the consumer
-  mid-burst and here's what the dashboard did") — the underrated half
+## Repository layout (target)
 
-## Explicitly deferred to engineering mode
+```
+cmd/edge, cmd/consumer   Go binaries (module github.com/guilherme-grimm/site-obs)
+internal/                shared Go packages
+proto/                   protobuf definitions + generated code
+deploy/clusters/grimm0/  Flux entrypoint (bootstrap writes flux-system/ here)
+deploy/infrastructure/   NATS, OpenBao, ESO, telemetry, Grafana, cloudflared
+deploy/apps/             edge, consumer, k6 CronJob
+load/                    k6 scenarios
+scripts/                 host bootstrap, run by hand
+docs/                    ADRs, roadmap, runbooks, postmortems
+```
 
-k3s install specifics, namespace/repo layout, image choices and versions,
-Grafana provisioning-as-code, k6 scenario design, HPA trigger metrics
-(CPU vs NATS backlog depth), exact resource requests/limits per pod, build
-order and milestones.
+## Deliverables
+
+- This repo: app + manifests + k6 scenarios, public from day one.
+- `dashboard.guilherme.systems`: public, viewer-only.
+- Postmortem-style writeups on guilherme.systems ("I killed the consumer
+  mid-burst and here's what the dashboard did").

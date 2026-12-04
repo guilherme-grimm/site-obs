@@ -1,0 +1,85 @@
+# 0004 — Exposure: Cloudflare Tunnel; the public route is the feature flag
+
+**Status:** Accepted
+
+## Context
+
+Coolify's traefik owns host ports 80/443. The `guilherme.systems` zone is on
+Cloudflare. Only Grafana is public, as an anonymous **viewer-only** org;
+admin and editing are never reachable from the internet.
+
+## Decision
+
+- **cloudflared** runs in-cluster as a Deployment and opens outbound
+  connections to Cloudflare. No host ports, no firewall changes, Coolify's
+  traefik is never touched.
+- **Locally-managed tunnel**: ingress rules live in Git as cloudflared config;
+  the tunnel credentials JSON lives in OpenBao and is synced in by ESO
+  (ADR 0006).
+- Public hostname: `dashboard.guilherme.systems`, a proxied CNAME to
+  `<tunnel-id>.cfargotunnel.com`.
+- **Every public request is anonymous, whatever credentials it carries.**
+  Blocking `/login` alone isn't enough: Grafana accepts HTTP Basic auth on any
+  `/api/*` path by default, and session cookies or service-account bearer
+  tokens would work through the tunnel too. So, in layers:
+  1. **Auth-stripping proxy** between cloudflared and Grafana (small nginx or
+     Caddy, config in Git): removes `Authorization` and `Cookie` request
+     headers and returns 404 for login paths (`/login`, `/api/login`, ...).
+     cloudflared's public hostname rule points at the proxy, never at Grafana
+     directly.
+  2. Grafana `[auth.basic] enabled = false`. The admin logs in through the
+     form over the port-forward path, never with Basic auth.
+  3. Anonymous users get the Viewer role in a dedicated public org; write APIs
+     are denied by role.
+  - **Acceptance test (chunk 14):** against the public hostname,
+    `curl -u admin:<pw> /api/admin/settings` and a request with
+    `Authorization: Bearer <service-account-token>` both come back
+    anonymous/denied, and public dashboards still render with cookies stripped.
+- **Admin path:** Tailscale to the host, then `kubectl port-forward` to Grafana.
+  The same path is used for manual chaos (`kubectl delete pod`). Nothing
+  admin-only is exposed through the tunnel.
+
+### The feature flag
+
+The project rule is "user-visible behaviour ships behind a flag". For an infra
+project the user-visible surface is the public URL, so:
+
+- **Before chunk 14**: cloudflared isn't deployed at all. Everything is
+  reachable over Tailscale only.
+- **Chunk 14 lands in two commits**:
+  1. cloudflared + auth-stripping proxy + Grafana hardening, with only the
+     catch-all `http_status:404` rule. **Flag off.** Verified over Tailscale.
+  2. **Flag on**: adds the public hostname rule. The DNS record is created once
+     (`cloudflared tunnel route dns`, documented in the runbook).
+- **How config changes take effect**: cloudflared reads its config file at
+  startup only. The config is a Kustomize `configMapGenerator` (hash-suffixed
+  name), so any change renames the ConfigMap, changes the Deployment's pod
+  template, and rolls out a new connector that starts with the new rules while
+  the old one terminates. Updating a ConfigMap in place would leave the running
+  connector on the old rules.
+- **Kill switch, normal**: revert the flag-on commit. Takes effect within Flux's
+  source interval + Kustomization interval + one rollout (minutes; trigger
+  with `flux reconcile kustomization exposure --with-source` to skip the wait).
+- **Kill switch, emergency** (immediate, independent of Git):
+  `flux suspend kustomization exposure` (otherwise Flux undoes the next step),
+  then `kubectl -n exposure scale deploy/cloudflared --replicas=0`. Public
+  requests then fail at Cloudflare. Follow with the revert commit and
+  `flux resume`. If the cluster itself is unreachable, delete the DNS record in
+  the Cloudflare dashboard.
+
+## Consequences
+
+- Cloudflare becomes a dependency for public reachability (it already is for
+  DNS). If Cloudflare is down, the dashboard is down; the system isn't.
+- The DNS record is created outside Git in v1. Managing it as code (Terraform
+  or a DNS controller) is a later, optional chunk.
+
+## Rejected alternatives
+
+- **Route through Coolify's traefik** (file provider → host port): works, but
+  couples us to Coolify's proxy config, which Coolify upgrades may overwrite,
+  and needs a host port bound for the cluster.
+- **Cloudflare Access for admin instead of Tailscale**: possible later; one
+  admin path is enough for now.
+- **Remotely-managed tunnel** (config in the Cloudflare dashboard): ingress
+  rules would live outside Git.
