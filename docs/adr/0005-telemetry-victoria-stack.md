@@ -1,4 +1,4 @@
-# 0005 — Telemetry: VictoriaMetrics + VictoriaTraces + Pyroscope
+# 0005 — Telemetry: VictoriaMetrics + VictoriaTraces (+ Pyroscope, conditional)
 
 **Status:** Accepted
 
@@ -57,8 +57,10 @@ VictoriaMetrics **does not store exemplars** (declined upstream in 2024), so
 range, service and operation, with `minDuration` set to the latency being
 investigated. Fewer clicks lost than it sounds, and it's honest about the stack.
 
-### Profiles
+### Profiles (conditional)
 
+- **Not in v1 by default.** Pyroscope ships only if the bootstrap re-snapshot
+  allows the 3.6Gi budget (ADR 0001, roadmap chunk 16). When it does:
 - **Pyroscope** single-binary, Go services **push** via the Pyroscope Go SDK
   (no scraping agent). CPU + alloc profiles.
 - Retention: **7d**. First component to shed under memory pressure.

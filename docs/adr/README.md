@@ -11,7 +11,7 @@ Format: **Status · Context · Decision · Consequences · Rejected alternatives
 | [0002](0002-gitops-flux.md) | GitOps: Flux, not ArgoCD | Accepted |
 | [0003](0003-bus-nats-jetstream.md) | Message bus: NATS JetStream | Accepted |
 | [0004](0004-exposure-cloudflare-tunnel.md) | Exposure: Cloudflare Tunnel; public route is the feature flag | Accepted |
-| [0005](0005-telemetry-victoria-stack.md) | Telemetry: VictoriaMetrics + VictoriaTraces + Pyroscope | Accepted |
+| [0005](0005-telemetry-victoria-stack.md) | Telemetry: VictoriaMetrics + VictoriaTraces (+ Pyroscope, conditional) | Accepted |
 | [0006](0006-secrets-openbao-eso.md) | Secrets: OpenBao + External Secrets Operator | Accepted |
 | [0007](0007-images-ghcr.md) | Images: GitHub Actions → GHCR, SHA tags | Accepted |
 | [0008](0008-load-tests-slo-gates.md) | Load tests: in-cluster k6 as SLO gates, email alerts | Accepted |

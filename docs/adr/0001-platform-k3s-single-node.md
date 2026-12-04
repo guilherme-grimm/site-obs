@@ -103,10 +103,12 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | node_exporter + cAdvisor + kube-state-metrics | ~190Mi | 256Mi | |
 | VictoriaTraces | ~150Mi | 192Mi | |
 | Grafana | ~150Mi | 192Mi | |
-| Pyroscope | ~300Mi | 384Mi | conditional, see below |
 | rollout overlap (1 terminating edge + 1 consumer) | — | 96Mi | scaled Deployments only |
 | k6 during a run | ~250Mi | 300Mi | |
-| **Enforced, during a run** | | **2908Mi** | |
+| **Enforced, during a run** | | **2524Mi** | |
+
+**Conditional add-on** (not in v1 by default, see the cap below): Pyroscope,
+~300Mi steady, **384Mi** limit.
 
 **Unenforced allowance**
 
@@ -118,8 +120,9 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | local-path-provisioner | 30Mi | estimate; no resources in manifest |
 | **Allowance** | **770Mi** | |
 
-**Run peak: 2908 + 770 = 3678Mi (~3.59Gi).** Without Pyroscope: 3294Mi
-(~3.22Gi). At rest (no k6), with Pyroscope: 3378Mi (~3.30Gi).
+**Run peak (default, no Pyroscope): 2524 + 770 = 3294Mi (~3.22Gi).** At rest
+(no k6): 2994Mi. With Pyroscope: 3678Mi (~3.59Gi) at the run peak, 3378Mi at
+rest.
 
 Units: Mi and Gi are binary (1Gi = 1024Mi), matching Kubernetes quantities.
 
@@ -137,8 +140,8 @@ Counting the system pods and rollout overlap, the full stack doesn't fit
 
 The re-snapshot at bootstrap decides it, with numbers instead of hope.
 
-Shedding order at runtime: Pyroscope off → lower trace sampling → lower HPA max
-replicas.
+Shedding order at runtime: Pyroscope off (if it's running) → lower trace
+sampling → lower HPA max replicas.
 
 ## Consequences
 

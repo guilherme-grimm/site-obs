@@ -16,7 +16,7 @@ instrument it."
 
 The Go service is just the workload that generates telemetry. The product is
 the **operating story**: GitOps delivery, SLO-gated load tests, traces across
-the bus, live profiling, public dashboards, and short postmortems published
+the bus, live profiling (if the box has room, see ADR 0001), public dashboards, and short postmortems published
 when things get broken on purpose.
 
 ## Architecture
@@ -35,10 +35,11 @@ when things get broken on purpose.
 
   metrics ─▶ vmagent ─▶ VictoriaMetrics ─┐
   traces  ─▶ OTLP ────▶ VictoriaTraces ──┼─▶ Grafana ─▶ cloudflared ─▶ public (viewer-only)
-  profiles ─▶ push ───▶ Pyroscope ───────┘      ▲
+  profiles ─▶ push ───▶ Pyroscope* ──────┘      ▲
                                                 └── admin: Tailscale + port-forward
 
   platform: k3s (single node) · Flux · OpenBao + External Secrets Operator
+  * conditional: only if the bootstrap re-snapshot allows a 3.6Gi budget
 ```
 
 | Concern | Choice | ADR |
@@ -47,7 +48,7 @@ when things get broken on purpose.
 | Delivery | Flux | [0002](docs/adr/0002-gitops-flux.md) |
 | Bus | NATS JetStream | [0003](docs/adr/0003-bus-nats-jetstream.md) |
 | Exposure | Cloudflare Tunnel, public route = feature flag | [0004](docs/adr/0004-exposure-cloudflare-tunnel.md) |
-| Telemetry | VictoriaMetrics, VictoriaTraces, Pyroscope | [0005](docs/adr/0005-telemetry-victoria-stack.md) |
+| Telemetry | VictoriaMetrics, VictoriaTraces, Pyroscope (conditional) | [0005](docs/adr/0005-telemetry-victoria-stack.md) |
 | Secrets | OpenBao + ESO | [0006](docs/adr/0006-secrets-openbao-eso.md) |
 | Images | GitHub Actions → GHCR, SHA tags | [0007](docs/adr/0007-images-ghcr.md) |
 | Load / SLOs | in-cluster k6, email alerts | [0008](docs/adr/0008-load-tests-slo-gates.md) |
@@ -59,7 +60,8 @@ when things get broken on purpose.
 2. **SLO / error budget**: thresholds per nightly k6 run, burn rate, pass/fail.
 3. **Whole VPS**: node_exporter + cAdvisor, every tenant on the box (Coolify
    apps, the sites, the MC server when it runs), not just this project.
-4. **Profiles**: Pyroscope CPU flame graphs changing under load.
+4. **Profiles** (conditional, ADR 0001): Pyroscope CPU flame graphs changing
+   under load.
 
 ## Honest claims
 
