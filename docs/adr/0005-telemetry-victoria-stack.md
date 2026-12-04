@@ -21,14 +21,17 @@ inside the RAM budget (ADR 0001).
   autoscaling stories).
 - **cAdvisor is a standalone DaemonSet, not the kubelet's built-in one.** The
   kubelet's embedded cAdvisor only sees k3s's containerd, so Docker tenants
-  would be missing. The standalone one mounts `/` (ro), `/sys` (ro),
-  `/var/lib/docker` (ro) and `/var/run`, the mounts its own docs prescribe.
-  **Security note:** `/var/run` includes `docker.sock`, and access to that
-  socket is root on the host. A read-only mount doesn't prevent API calls over
-  it. The pod gets no network exposure beyond the scrape port, a pinned image,
-  and a NetworkPolicy that allows ingress from vmagent only. Accepted as the
-  price of the whole-VPS dashboard. Dropping Docker-tenant visibility removes
-  the socket mount.
+  would be missing. The standalone one follows upstream's quick start:
+  `/` (ro), `/var/run`, `/sys` (ro), `/var/lib/docker` (ro), `/dev/disk`
+  (ro), **`privileged`**, and `/dev/kmsg`.
+  **Security note: this is a privileged pod with the Docker socket.**
+  `/var/run` includes `docker.sock`, and access to that socket is root on the
+  host; a read-only mount doesn't prevent API calls over it. `privileged`
+  removes the remaining isolation. Mitigations: no `hostNetwork`, so the
+  NetworkPolicy applies; ingress from vmagent to the scrape port only; a
+  pinned image digest. Accepted as the price of the whole-VPS dashboard.
+  Dropping Docker-tenant visibility removes the socket mount, and dropping
+  disk/kmsg metrics removes `privileged`.
 - Retention: **30d**.
 - Go services expose Prometheus-format `/metrics` via `client_golang`.
 
