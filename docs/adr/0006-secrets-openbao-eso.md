@@ -34,6 +34,13 @@ by injection, access scoped per consumer.
   - Uses ESO's **native `openbao` provider** with `auth.kubernetes` (added in
     external-secrets PR #6591, merged 2026-08-13; first released in
     **v2.10.0**, 2026-08-28). Pin ≥ v2.10.0.
+  - **Maturity:** ESO's support matrix lists the `openbao` provider as
+    **alpha** and **read-only** (no PushSecret). Read-only is all this
+    project needs. Alpha means re-reading release notes before every ESO bump.
+    **Fallback** if it breaks: ESO's `vault` provider against OpenBao's
+    Vault-compatible API, with a `serviceAccountRef` on **every** SecretStore
+    (never the controller's own token). That keeps the same per-namespace
+    identity, enforced by convention instead of by the provider.
   - **Per-namespace identity**: each namespace gets a namespaced `SecretStore`
     with `serviceAccountRef` pointing at a ServiceAccount in that namespace.
     ESO requests a token for it (TokenRequest), and OpenBao validates it
