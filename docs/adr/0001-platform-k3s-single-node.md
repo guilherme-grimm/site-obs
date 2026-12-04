@@ -20,6 +20,9 @@ scheduling.
     ADR 0004).
   - `--secrets-encryption`: Kubernetes Secrets encrypted at rest (ADR 0006
     relies on it).
+  - **Not** `--disable-network-policy`: k3s's embedded network-policy
+    controller (kube-router) is on by default, and ADRs 0005 and 0006 rely on
+    NetworkPolicy being enforced.
   - kubelet `system-reserved` / `kube-reserved` + eviction thresholds. This is
     a **mitigation**: if another tenant's memory grows faster than the kubelet
     observes it, the kernel OOM killer acts before eviction does.
@@ -36,7 +39,9 @@ The budget covers **everything this project runs**, in two parts:
 > **≤ the cap.**
 
 - Limits, not estimates: a limit is the most a pod can hold before the cgroup
-  OOM-kills it, so the enforced part is a real bound.
+  OOM-kills it, so each pod's limit is a real bound. The enforced *sum* holds
+  except during rollout and HPA overlap, which is bounded in time (below), not
+  in bytes.
 - **The allowance is not enforced by anything.** k3s (server + kubelet +
   containerd, ~500Mi) runs outside pod limits. The packaged system pods use
   k3s's own manifests: CoreDNS (limit 170Mi), metrics-server (request 70Mi,
@@ -49,9 +54,10 @@ The budget covers **everything this project runs**, in two parts:
     which waits for the old pod to terminate before creating the new one.
     They're patched with Kustomize where a chart doesn't expose `strategy`.
   - **StatefulSets** (OpenBao, NATS, VictoriaMetrics single, VictoriaTraces:
-    the charts' defaults) have no `Recreate`. They don't need it: a StatefulSet
+    the charts' defaults) keep the default `RollingUpdate`. A StatefulSet
     replaces a pod only after the old one with the same identity is gone, so a
-    single replica never overlaps.
+    single replica never overlaps. (StatefulSet `Recreate` exists only as a
+    beta, feature-gated strategy; it isn't needed here.)
   - **Scaled Deployments** (edge, consumer) use `maxSurge: 0,
     maxUnavailable: 1` and `terminationGracePeriodSeconds: 10`.
   - **DaemonSets** (node_exporter, cAdvisor) and **k3s system pods** keep their

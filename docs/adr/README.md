@@ -7,7 +7,7 @@ Format: **Status · Context · Decision · Consequences · Rejected alternatives
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-platform-k3s-single-node.md) | Platform: single-node k3s with a hard RAM budget | Accepted |
+| [0001](0001-platform-k3s-single-node.md) | Platform: single-node k3s with a designed RAM budget | Accepted |
 | [0002](0002-gitops-flux.md) | GitOps: Flux, not ArgoCD | Accepted |
 | [0003](0003-bus-nats-jetstream.md) | Message bus: NATS JetStream | Accepted |
 | [0004](0004-exposure-cloudflare-tunnel.md) | Exposure: Cloudflare Tunnel; public route is the feature flag | Accepted |
