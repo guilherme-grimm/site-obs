@@ -30,7 +30,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 | 13 | **Dashboards**: per-service + whole-VPS | grunt | exploratory | agent | 0005 |
 | 14 | **Exposure**: commit 1 cloudflared + auth-stripping proxy + Grafana hardening (flag off); commit 2 hostname rule + DNS (flag on); runbook incl. both kill switches | hard | exploratory | op | 0004 |
 | 15 | **Load + SLO**: k6 scenarios, CronJob, thresholds, SLO dashboard, email alerting | hard | exploratory | op | 0008 |
-| 16 | **Profiles**: Pyroscope + Go SDK push + profiles dashboard | grunt | exploratory | agent | 0005 |
+| 16 | **Profiles** (conditional, ADR 0001: only if the bootstrap re-snapshot allows a 3.6Gi cap): Pyroscope + Go SDK push + profiles dashboard | grunt | exploratory | agent | 0005 |
 | 17 | **Autoscaling**: CPU HPA for edge + consumer | grunt | exploratory | agent | 0001 |
 | 18 | **First demo**: manual kill-a-pod during a k6 run + postmortem | docs | — | op | 0008 |
 

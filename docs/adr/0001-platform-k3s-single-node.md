@@ -28,20 +28,33 @@ scheduling.
 
 ### The budget rule
 
-The budget covers **everything this project runs, k3s included**:
+The budget covers **everything this project runs**, in two parts:
 
-> k3s allowance + Σ pod memory **limits**, computed at **HPA max replicas** and
-> **during a k6 run** ≤ the cap.
+> **enforced**: Σ memory **limits** of our pods at **HPA max replicas**, **during
+> a k6 run**, plus **rollout overlap**
+> **+ unenforced allowance**: k3s processes and the k3s-packaged system pods
+> **≤ the cap.**
 
 - Limits, not estimates: a limit is the most a pod can hold before the cgroup
-  OOM-kills it, so the sum of limits is the only number that can be enforced.
-- **No rollout surge:** single-replica workloads with RWO PVCs use `Recreate`;
-  scaled Deployments use `maxSurge: 0, maxUnavailable: 1`. Surge never adds to
-  the sum.
+  OOM-kills it, so the enforced part is a real bound.
+- **The allowance is not enforced by anything.** k3s (server + kubelet +
+  containerd, ~500Mi) runs outside pod limits. The packaged system pods use
+  k3s's own manifests: CoreDNS (limit 170Mi), metrics-server (request 70Mi,
+  **no limit**), local-path-provisioner (no resources set). They're counted
+  at those values or estimates and re-measured after bootstrap. The cap is a
+  budget we design to, not a hard limit the kernel enforces.
+- **Rollouts:** every **single-replica** Deployment uses `Recreate`, which
+  waits for the old pod to terminate before creating the new one, so no
+  overlap. That covers Flux, OpenBao, ESO, cloudflared, the proxy, NATS,
+  VictoriaMetrics, VictoriaTraces, Grafana, Pyroscope and kube-state-metrics,
+  patched with Kustomize where a chart doesn't expose `strategy`. Scaled
+  Deployments (edge, consumer) use `maxSurge: 0, maxUnavailable: 1`. That
+  still overlaps one **terminating** pod with its replacement for up to
+  `terminationGracePeriodSeconds`, so one pod limit per scaled Deployment is
+  budgeted as overlap. k3s system pods keep their default rolling strategy and
+  only roll on k3s upgrades, which run by hand outside the k6 window.
 - HPA max replicas are part of the budget, not a tuning knob: edge max 4,
   consumer max 3.
-- k3s (server + kubelet + containerd) sits outside pod limits; it gets a fixed
-  ~500Mi allowance, revisited after measurement.
 
 ### Eviction order: memory requests == limits
 
@@ -64,9 +77,10 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 
 ### Budget (estimated steady usage → planned limit)
 
+**Enforced: our pods**
+
 | Component | Steady | Limit | Notes |
 |---|---|---|---|
-| k3s server + kubelet + containerd | ~500Mi | 500Mi | allowance, not a cgroup limit |
 | Flux (source, kustomize, helm, notification) | ~210Mi | 320Mi | no image-automation controllers |
 | OpenBao | ~120Mi | 160Mi | |
 | External Secrets Operator | ~60Mi | 96Mi | controller only |
@@ -77,21 +91,39 @@ The kubelet ranks pods for eviction by (1) whether usage exceeds requests,
 | node_exporter + cAdvisor + kube-state-metrics | ~190Mi | 256Mi | |
 | VictoriaTraces | ~150Mi | 192Mi | |
 | Grafana | ~150Mi | 192Mi | |
-| Pyroscope | ~300Mi | 384Mi | first to shed |
-| **Total, no load run** | **2240Mi (~2.19Gi)** | **3012Mi (~2.94Gi)** | |
+| Pyroscope | ~300Mi | 384Mi | conditional, see below |
+| rollout overlap (1 terminating edge + 1 consumer) | — | 96Mi | scaled Deployments only |
 | k6 during a run | ~250Mi | 300Mi | |
-| **Total, during a run** | **2490Mi (~2.43Gi)** | **3312Mi (~3.23Gi)** | |
+| **Enforced, during a run** | | **2908Mi** | |
+
+**Unenforced allowance**
+
+| Component | Budgeted | Basis |
+|---|---|---|
+| k3s server + kubelet + containerd | 500Mi | estimate, measured at bootstrap |
+| CoreDNS | 170Mi | k3s manifest limit |
+| metrics-server | 70Mi | k3s manifest request; no limit |
+| local-path-provisioner | 30Mi | estimate; no resources in manifest |
+| **Allowance** | **770Mi** | |
+
+**Run peak: 2908 + 770 = 3678Mi (~3.59Gi).** Without Pyroscope: 3294Mi
+(~3.22Gi). At rest (no k6), with Pyroscope: 3378Mi (~3.30Gi).
 
 Units: Mi and Gi are binary (1Gi = 1024Mi), matching Kubernetes quantities.
 
-### Cap: 3.25Gi, k3s included
+### Cap: 3.25Gi → Pyroscope is conditional
 
-The original 2.5Gi cap was set against steady estimates, which the rule above
-rejects. With honest limits the stack needs ~2.94Gi at rest and ~3.23Gi during
-a nightly run. The cap is **3.25Gi (3328Mi)**, with 16Mi of headroom at the run
-peak. k6's limit is 300Mi to fit (it's the lowest priority and runs at night).
-If a host re-snapshot before the bootstrap chunk shows less headroom (MC peak
-vs. free memory), Pyroscope moves to v2 first (−384Mi → 2928Mi, ~2.86Gi peak).
+Counting the system pods and rollout overlap, the full stack doesn't fit
+3.25Gi (3328Mi), not even at rest. Decision:
+
+- **Default: cap stays 3.25Gi and Pyroscope moves out of v1.** Run peak
+  3294Mi, 34Mi of headroom.
+- **Pyroscope comes back (roadmap chunk 16)** only if the host re-snapshot at
+  bootstrap shows the box can give this project **3.6Gi (3686Mi)** with the MC
+  server at its observed peak. In that case the cap becomes 3.6Gi and the run
+  peak is 3678Mi (8Mi of headroom).
+
+The re-snapshot at bootstrap decides it, with numbers instead of hope.
 
 Shedding order at runtime: Pyroscope off → lower trace sampling → lower HPA max
 replicas.
@@ -105,8 +137,10 @@ replicas.
   Steady column with real numbers, and limits get re-derived from them.
 - Requests == limits means the scheduler reserves the full limit. On one node
   with no other k8s tenants that costs nothing.
-- `maxSurge: 0` makes rollouts briefly drop one replica. Fine for a demo, and
-  visible on the dashboards.
+- `Recreate` makes single-replica rollouts a short outage (the old pod is gone
+  before the new one is ready). That includes the public route on a cloudflared
+  config change. `maxSurge: 0` makes scaled rollouts briefly drop one replica.
+  Fine for a demo, and visible on the dashboards.
 
 ## Rejected alternatives
 
