@@ -24,8 +24,10 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
     `max_bytes` never drops an accepted message. (The default, `Old`, would
     silently delete the oldest unacked messages.)
   - **`max_age` is a loss boundary**: messages older than `max_age` are deleted
-    whether acked or not. Set it to 24h, far beyond any demo outage; the
-    delivery guarantee below holds only while consumers recover within it.
+    whether acked or not. Set it to 24h. The delivery guarantee below holds
+    only while every message is **delivered and acked** within `max_age`,
+    counting both the outage and the time to drain the backlog afterwards, not
+    just consumer recovery.
   - Dedup: edge sets `Nats-Msg-Id`; JetStream drops a duplicate only if it
     arrives **within the stream's `duplicate_window`** (default 2m). A retry
     after the window is stored again; consumers tolerate that (see below).
@@ -57,8 +59,16 @@ at-most-once: with no subscriber, messages are dropped. That kills the demo.
 - NATS `:8222` serves JSON, not Prometheus metrics, so vmagent can't scrape it
   directly. The official NATS Helm chart's **`promExporter` sidecar**
   (prometheus-nats-exporter, `:7777`) converts it, with the JetStream collector
-  on (`-jsz` for streams and consumers). vmagent scrapes `:7777`; queue depth
-  arrives as `nats_stream_total_messages` / `nats_consumer_num_pending`.
+  on (`-jsz` for streams and consumers). vmagent scrapes `:7777`. Under
+  WorkQueue retention the three signals mean different things, and the
+  dashboards label them that way:
+  - `nats_stream_total_messages`: **retained queue depth**, everything not yet
+    acked, including messages a consumer holds but hasn't acked.
+  - `nats_consumer_num_pending`: **undelivered lag**, retained messages no
+    consumer has received yet. It reads zero when a dead consumer was holding
+    the work.
+  - `nats_consumer_num_ack_pending`: **in flight**, delivered but not acked.
+    These are redelivered after `ack_wait`.
 
 ## Rejected alternatives
 
