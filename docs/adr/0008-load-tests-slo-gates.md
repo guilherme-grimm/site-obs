@@ -13,11 +13,31 @@ fails and someone hears about it.
 - **k6** running **in-cluster** as a Kubernetes `CronJob`, nightly, at a low
   traffic hour for the box. Scenarios live in `load/` and hit the edge's
   ClusterIP over gRPC.
-- **One run per night, never retried**: `backoffLimit: 0` (the Job default of
-  6 would re-run a failed load test up to six times on a shared box),
-  `concurrencyPolicy: Forbid`, `restartPolicy: Never`, and an
-  `activeDeadlineSeconds` cap on runtime. A failed run is a result, not
-  something to retry.
+- **Never retried, created at most 30 minutes late, not meant to overlap**
+  (both bounds qualified below):
+  `backoffLimit: 0` (the Job default of 6 would re-run a failed load test up
+  to six times on a shared box), `restartPolicy: Never`,
+  `concurrencyPolicy: Forbid`, an `activeDeadlineSeconds` cap on runtime, and
+  **`startingDeadlineSeconds: 1800`**. A run can start up to 30 minutes after
+  its scheduled time, for example when the controller was briefly down; past
+  that it's skipped. `startingDeadlineSeconds` bounds Job *creation* only; a
+  Pod can still sit pending after that. `activeDeadlineSeconds` counts from
+  the Job's start, pending time included, and kills the run when it expires.
+  So the schedule's low-traffic window must cover **`startingDeadlineSeconds`
+  + `activeDeadlineSeconds`** after the scheduled time: the worst case, a Job
+  created 30 minutes late that runs to its deadline, still ends off-peak. A
+  failed run is a result, not something to retry.
+- **Not exactly-once.** Kubernetes creates CronJob Jobs "approximately once"
+  per schedule and can occasionally create two (or none). `Forbid` makes
+  overlap unlikely, not impossible: the controller can miss an active Job it
+  hasn't observed yet, and its source says concurrency is "theoretically
+  possible" under `Forbid`. It also doesn't stop back-to-back runs. Accepted
+  and detected: each run carries its own `testid`, the SLO dashboard counts
+  runs per night, and a second run, overlapping or not, is flagged instead of
+  silently averaged in. Two overlapping k6 pods are **outside the budget**:
+  the second adds 300Mi, so the run peak goes from 3294Mi to 3594Mi, above
+  the 3.25Gi (3328Mi) cap of ADR 0001. Accepted only because it needs the
+  controller race above, and such a night is already flagged.
 - **Thresholds are the SLOs** (e.g. p99 latency, error rate). A breached
   threshold makes k6 exit non-zero, so the Job fails. Exact objectives decided
   in the load chunk, after the first baseline runs.
