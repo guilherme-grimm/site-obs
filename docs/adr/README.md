@@ -2,6 +2,8 @@
 
 One decision per file. An ADR is immutable once accepted; to change a decision,
 write a new ADR that supersedes it and update the old one's status line.
+One exception, already used: PR #2 corrected 0001–0008 in place, fixing
+review findings left open when PR #1 merged. The rule applies from then on.
 
 Format: **Status · Context · Decision · Consequences · Rejected alternatives**.
 

@@ -51,11 +51,12 @@ The budget covers **everything this project runs**, in two parts:
   budget we design to, not a hard limit the kernel enforces.
 - **Rollouts, by workload kind:**
   - **Single-replica Deployments** (Flux controllers, ESO, cloudflared, the
-    proxy, vmagent, Grafana, kube-state-metrics, Pyroscope) use `Recreate`,
+    proxy, vmagent, Grafana, kube-state-metrics) use `Recreate`,
     which waits for the old pod to terminate before creating the new one.
     They're patched with Kustomize where a chart doesn't expose `strategy`.
-  - **StatefulSets** (OpenBao, NATS, VictoriaMetrics single, VictoriaTraces:
-    the charts' defaults) keep the default `RollingUpdate`. A StatefulSet
+  - **StatefulSets** (OpenBao, NATS, VictoriaMetrics single, VictoriaTraces,
+    and Pyroscope in single-binary mode, if it ships: the charts' defaults)
+    keep the default `RollingUpdate`. A StatefulSet
     replaces a pod only after the old one with the same identity is gone, so a
     single replica never overlaps. (StatefulSet `Recreate` exists only as an
     alpha strategy since Kubernetes v1.37, disabled by default behind the
