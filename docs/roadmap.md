@@ -24,7 +24,7 @@ before chunk 14, and chunk 14 turns the flag on only in its second commit.
 | 7 | **Flux**: bootstrap, `deploy/` layout, namespaces, LimitRanges, PriorityClasses | grunt | exploratory | agent | 0001, 0002 |
 | 8 | **Secrets**: OpenBao (static seal) + ESO + Kubernetes auth + NetworkPolicy, runbook | hard | exploratory | op | 0006 |
 | 9 | **Workloads**: NATS JetStream HelmRelease, stream/consumer config, edge + consumer manifests | grunt | exploratory | agent | 0003 |
-| 10 | **Metrics**: VictoriaMetrics + vmagent + node_exporter + cAdvisor + kube-state-metrics, 30d; cAdvisor memory measured against its 160Mi limit (shed if over, ADR 0005) | grunt | exploratory | agent | 0005 |
+| 10 | **Metrics**: VictoriaMetrics + vmagent + node_exporter + cAdvisor + kube-state-metrics, 30d; cAdvisor memory measured against its 160Mi limit (shed on any OOM kill/restart or peak above 90%, ADR 0005) | grunt | exploratory | agent | 0005 |
 | 11 | **Traces**: VictoriaTraces + OTLP wiring, 7d | grunt | exploratory | agent | 0005 |
 | 12 | **Grafana as code** (private, Tailscale only): datasources, correlations, anonymous public org prepared | grunt | exploratory | agent | 0004, 0005 |
 | 13 | **Dashboards**: per-service + whole-VPS | grunt | exploratory | agent | 0005 |

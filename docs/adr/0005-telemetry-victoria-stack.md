@@ -29,8 +29,11 @@ if the budget allows them (ADR 0001). All inside the RAM budget.
   - **Memory:** upstream's manifest requests 400Mi (limit 2000Mi), sized for
     big nodes. We plan a **160Mi** limit with `--docker_only`, a 30s
     `--housekeeping_interval` and unused metric families turned off
-    (`--disable_metrics`), and measure it when it's deployed (roadmap chunk 10). If it doesn't fit, it
-    gets shed: the whole-VPS dashboard falls back to node_exporter (host
+    (`--disable_metrics`), and measure it when it's deployed (roadmap chunk 10).
+    "Doesn't fit" means any OOM kill or restart during the measurement
+    window, or a peak working set above 90% of the limit; an OOM-killed
+    container never shows usage above its limit, so usage alone can't prove
+    a fit. If it doesn't fit, it gets shed: the whole-VPS dashboard falls back to node_exporter (host
     totals, no per-tenant split).
   - **Split of duties:** `--docker_only` makes the standalone cAdvisor report
     Docker containers (the other tenants) plus the root cgroup only. k3s pods
@@ -43,8 +46,12 @@ if the budget allows them (ADR 0001). All inside the RAM budget.
     some separate socket mount.
   - **Network:** no `hostNetwork`. A NetworkPolicy allows ingress to the
     scrape port from vmagent only, except that Kubernetes NetworkPolicy
-    **always allows traffic from the pod's own node**. Processes on the host
-    can reach it regardless; they're already root-equivalent there.
+    **always allows traffic from the pod's own node**. Any host process,
+    privileged or not, can reach the scrape port and read every tenant's
+    per-container metrics, including whatever the tenants put in container
+    labels. This is not isolation from unprivileged host users. Accepted only
+    while every account on the host is trusted; adding an untrusted one
+    reopens this decision.
   - Pinned image digest. Accepted as the price of the whole-VPS dashboard.
 - Retention: **30d**.
 - Go services expose Prometheus-format `/metrics` via `client_golang`.

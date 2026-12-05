@@ -19,14 +19,21 @@ fails and someone hears about it.
   `concurrencyPolicy: Forbid`, an `activeDeadlineSeconds` cap on runtime, and
   **`startingDeadlineSeconds: 1800`**. A run can start up to 30 minutes after
   its scheduled time, for example when the controller was briefly down; past
-  that it's skipped. The schedule leaves at least 30 minutes of low-traffic
-  window after the start time, so even a late start stays off-peak. A failed
-  run is a result, not something to retry.
+  that it's skipped. `startingDeadlineSeconds` bounds Job *creation* only; a
+  Pod can still sit pending after that. `activeDeadlineSeconds` counts from
+  the Job's start, pending time included, and kills the run when it expires.
+  So the schedule's low-traffic window must cover **`startingDeadlineSeconds`
+  + `activeDeadlineSeconds`** after the scheduled time: the worst case, a Job
+  created 30 minutes late that runs to its deadline, still ends off-peak. A
+  failed run is a result, not something to retry.
 - **Not exactly-once.** Kubernetes creates CronJob Jobs "approximately once"
-  per schedule and can occasionally create two (or none). `Forbid` keeps them
-  from overlapping, but not from running back to back. Accepted and detected:
-  each run carries its own `testid`, the SLO dashboard counts runs per night,
-  and a second run is flagged instead of silently averaged in.
+  per schedule and can occasionally create two (or none). `Forbid` makes
+  overlap unlikely, not impossible: the controller can miss an active Job it
+  hasn't observed yet, and its source says concurrency is "theoretically
+  possible" under `Forbid`. It also doesn't stop back-to-back runs. Accepted
+  and detected: each run carries its own `testid`, the SLO dashboard counts
+  runs per night, and a second run, overlapping or not, is flagged instead of
+  silently averaged in.
 - **Thresholds are the SLOs** (e.g. p99 latency, error rate). A breached
   threshold makes k6 exit non-zero, so the Job fails. Exact objectives decided
   in the load chunk, after the first baseline runs.
