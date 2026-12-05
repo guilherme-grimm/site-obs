@@ -30,7 +30,9 @@ if the budget allows them (ADR 0001). All inside the RAM budget.
     big nodes. We plan a **160Mi** limit with `--docker_only`, a 30s
     `--housekeeping_interval` and unused metric families turned off
     (`--disable_metrics`), and measure it when it's deployed (roadmap chunk 10).
-    "Doesn't fit" means any OOM kill or restart during the measurement
+    The measurement window is at least 7 days and must include a nightly k6
+    run and the Minecraft server's busy hours, so tenant churn and our own
+    peak are both in it. "Doesn't fit" means any OOM kill or restart in that
     window, or a peak working set above 90% of the limit; an OOM-killed
     container never shows usage above its limit, so usage alone can't prove
     a fit. If it doesn't fit, it gets shed: the whole-VPS dashboard falls back to node_exporter (host

@@ -13,7 +13,8 @@ fails and someone hears about it.
 - **k6** running **in-cluster** as a Kubernetes `CronJob`, nightly, at a low
   traffic hour for the box. Scenarios live in `load/` and hit the edge's
   ClusterIP over gRPC.
-- **Never retried, at most 30 minutes late, never concurrent**:
+- **Never retried, created at most 30 minutes late, not meant to overlap**
+  (both bounds qualified below):
   `backoffLimit: 0` (the Job default of 6 would re-run a failed load test up
   to six times on a shared box), `restartPolicy: Never`,
   `concurrencyPolicy: Forbid`, an `activeDeadlineSeconds` cap on runtime, and
@@ -33,7 +34,10 @@ fails and someone hears about it.
   possible" under `Forbid`. It also doesn't stop back-to-back runs. Accepted
   and detected: each run carries its own `testid`, the SLO dashboard counts
   runs per night, and a second run, overlapping or not, is flagged instead of
-  silently averaged in.
+  silently averaged in. Two overlapping k6 pods are **outside the budget**:
+  the second adds 300Mi, so the run peak goes from 3294Mi to 3594Mi, above
+  the 3.25Gi (3328Mi) cap of ADR 0001. Accepted only because it needs the
+  controller race above, and such a night is already flagged.
 - **Thresholds are the SLOs** (e.g. p99 latency, error rate). A breached
   threshold makes k6 exit non-zero, so the Job fails. Exact objectives decided
   in the load chunk, after the first baseline runs.
