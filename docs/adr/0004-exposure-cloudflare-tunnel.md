@@ -35,15 +35,17 @@ admin and editing are never reachable from the internet.
     `scripts/exposure-acceptance.sh`, written and run in chunk 14).** Scope: it
     covers every credential carrier Grafana accepts in this configuration,
     which is why the configuration is part of the requirement:
-    - **Precondition:** every other Grafana auth method stays off
-      (`auth.proxy`, `auth.jwt`, OAuth providers, anonymous admin). The test
-      reads the effective settings from the admin API, over the admin path,
-      and fails if any is enabled. Enabling one later means adding its case
+    - **Precondition:** `auth.basic` and every other Grafana auth method
+      stay off (`auth.basic`, `auth.proxy`, `auth.jwt`, OAuth providers,
+      anonymous admin). The test reads the effective settings from the admin
+      API, over the admin path, and fails if any is enabled. This is what
+      verifies layer 2: through the proxy, a Basic header is stripped along
+      with every other `Authorization` value, so no case below can tell
+      whether `auth.basic` is off. Enabling one later means adding its case
       here first.
     - **Credential cases**, each sent to `/api/admin/settings` with
-      `Host: dashboard.guilherme.systems`: Basic auth as admin (proves
-      `auth.basic` is off); an admin service-account bearer token (proves the
-      proxy strips `Authorization`); a live admin `grafana_session` cookie
+      `Host: dashboard.guilherme.systems`: Basic auth as admin and an admin
+      service-account bearer token (prove the proxy strips `Authorization`); a live admin `grafana_session` cookie
       (proves the proxy strips `Cookie`). **Pass:** each returns 401 or
       403.
     - **Positive case:** an anonymous request for a public dashboard returns

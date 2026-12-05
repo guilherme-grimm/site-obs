@@ -42,7 +42,8 @@ The budget covers **everything this project runs**, in two parts:
   OOM-kills it, so each pod's limit is a real bound. The enforced *sum* holds
   except during rollout and HPA overlap, which is bounded in time (below), not
   in bytes.
-- **The allowance is not enforced by anything.** k3s (server + kubelet +
+- **The allowance as a whole is not enforced.** Only CoreDNS has a limit.
+  k3s (server + kubelet +
   containerd, ~500Mi) runs outside pod limits. The packaged system pods use
   k3s's own manifests: CoreDNS (limit 170Mi), metrics-server (request 70Mi,
   **no limit**), local-path-provisioner (no resources set). They're counted
