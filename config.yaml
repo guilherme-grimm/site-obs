@@ -1,0 +1,8 @@
+service:
+  name: site-obs
+  environment: local
+grpc:
+  addr: ":9090"
+otel:
+  endpoint: localhost:4317
+  insecure: true
