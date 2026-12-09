@@ -1,4 +1,4 @@
-.PHONY: all fmt lint test vuln tidy-check ci
+.PHONY: all fmt lint test vuln tidy-check ci up dev down
 
 all: fmt lint test
 
@@ -18,3 +18,12 @@ tidy-check:
 	go mod tidy -diff
 
 ci: tidy-check lint test vuln
+
+up:
+	docker compose up -d --build --wait
+
+dev:
+	docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait postgres
+
+down:
+	docker compose -f compose.yaml -f compose.dev.yaml down
