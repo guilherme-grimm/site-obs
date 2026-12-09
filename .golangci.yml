@@ -1,0 +1,87 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: all
+  disable:
+    - exhaustruct
+    - exhaustruct_v5
+    - godoclint
+    - godot
+    - gomodguard
+    - nlreturn
+    - noinlineerr
+    - varnamelen
+    - wsl
+    - wsl_v5
+  settings:
+    depguard:
+      rules:
+        no-mocks:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/stretchr/testify/mock
+              desc: no mocks, use testcontainers
+            - pkg: github.com/golang/mock
+              desc: no mocks, use testcontainers
+            - pkg: go.uber.org/mock
+              desc: no mocks, use testcontainers
+            - pkg: github.com/vektra/mockery
+              desc: no mocks, use testcontainers
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    exhaustive:
+      default-signifies-exhaustive: false
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      enable-all-rules: false
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+          yaml: snake
+          mapstructure: snake
+  exclusions:
+    generated: strict
+    presets:
+      - comments
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - funlen
+          - goconst
+          - mnd
+
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+  exclusions:
+    generated: strict
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
