@@ -23,7 +23,7 @@ up:
 	docker compose up -d --build --wait
 
 dev:
-	docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait postgres
+	docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait postgres otel-collector tempo victoriametrics victorialogs grafana
 
 down:
 	docker compose -f compose.yaml -f compose.dev.yaml down
