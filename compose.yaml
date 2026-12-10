@@ -5,11 +5,14 @@ services:
     build: .
     environment:
       SITE_OBS_POSTGRES_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
+      SITE_OBS_OTEL_ENDPOINT: otel-collector:4317
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:
       postgres:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -29,6 +32,95 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command:
+      - --config=/etc/otelcol/config.yaml
+      - --feature-gates=-connector.spanmetrics.includeCollectorInstanceID
+    volumes:
+      - ./deploy/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      - tempo
+      - victoriametrics
+      - victorialogs
+    read_only: true
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./deploy/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo:/var/tempo
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.158.0
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=30d
+      - -memory.allowedPercent=60
+    volumes:
+      - victoriametrics:/storage
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.55.0
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=7d
+    volumes:
+      - victorialogs:/storage
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.34.0
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - grafana:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      - victoriametrics
+      - tempo
+      - victorialogs
+    deploy:
+      resources:
+        limits:
+          memory: 384m
 
 volumes:
   postgres:
+  tempo:
+  victoriametrics:
+  victorialogs:
+  grafana:
