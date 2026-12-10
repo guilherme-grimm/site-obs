@@ -6,8 +6,6 @@ services:
     environment:
       SITE_OBS_POSTGRES_URL: postgres://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}?sslmode=disable
       SITE_OBS_OTEL_ENDPOINT: otel-collector:4317
-    ports:
-      - "127.0.0.1:9090:9090"
     depends_on:
       postgres:
         condition: service_healthy
@@ -101,8 +99,6 @@ services:
       GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.34.0
       GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?}
-    ports:
-      - "127.0.0.1:3000:3000"
     volumes:
       - ./deploy/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
       - ./deploy/grafana/alerting:/etc/grafana/provisioning/alerting:ro
