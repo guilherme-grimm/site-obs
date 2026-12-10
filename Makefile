@@ -1,4 +1,4 @@
-.PHONY: all fmt lint test vuln tidy-check ci up dev down
+.PHONY: all fmt lint test vuln tidy-check ci generate proto-lint up dev down
 
 all: fmt lint test
 
@@ -27,3 +27,10 @@ dev:
 
 down:
 	docker compose -f compose.yaml -f compose.dev.yaml down
+
+generate:
+	buf generate
+
+proto-lint:
+	buf lint
+	buf format --diff --exit-code

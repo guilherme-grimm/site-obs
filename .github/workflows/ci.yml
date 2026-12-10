@@ -81,3 +81,26 @@ jobs:
         with:
           context: .
           push: false
+
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        if: hashFiles('proto/**/*.proto') != ''
+        with:
+          go-version-file: go.mod
+      - uses: bufbuild/buf-action@v1
+        if: hashFiles('proto/**/*.proto') != ''
+        with:
+          version: 1.76.0
+          lint: true
+          format: true
+          push: false
+          archive: false
+          pr_comment: false
+      - if: hashFiles('proto/**/*.proto') != ''
+        run: |
+          buf generate
+          git diff --exit-code -- gen
+          test -z "$(git status --porcelain -- gen)"
