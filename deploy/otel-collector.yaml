@@ -22,6 +22,8 @@ connectors:
     metrics_flush_interval: 15s
     histogram:
       unit: ms
+      explicit:
+        buckets: [1ms, 2ms, 5ms, 10ms, 15ms, 20ms, 30ms, 40ms, 50ms, 75ms, 100ms, 150ms, 200ms, 300ms, 500ms, 750ms, 1s]
     dimensions:
       - name: rpc.method
       - name: rpc.service
