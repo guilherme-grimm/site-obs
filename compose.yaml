@@ -93,16 +93,19 @@ services:
   grafana:
     image: grafana/grafana:13.4.0
     environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:?}
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.34.0
       GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./deploy/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./deploy/grafana/alerting:/etc/grafana/provisioning/alerting:ro
       - grafana:/var/lib/grafana
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
