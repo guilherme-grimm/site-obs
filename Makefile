@@ -1,4 +1,4 @@
-.PHONY: all fmt lint test vuln tidy-check ci generate proto-lint up dev down
+.PHONY: all fmt lint test vuln tidy-check ci generate proto-lint migration up dev down
 
 all: fmt lint test
 
@@ -34,3 +34,8 @@ generate:
 proto-lint:
 	buf lint
 	buf format --diff --exit-code
+
+migration:
+	@test -n "$(name)" || (echo "usage: make migration name=<snake_case>" && exit 1)
+	@mkdir -p migrations
+	@f=migrations/$$(date -u +%Y%m%d%H%M%S)_$(name).sql; printf -- "-- +goose Up\n\n-- +goose Down\n" > $$f; echo $$f
