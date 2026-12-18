@@ -64,5 +64,4 @@ enum Operations {
     Send
     Lock
 }
-
 ```
