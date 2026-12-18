@@ -1,0 +1,45 @@
+syntax = "proto3";
+package siteobs.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message CreateEventRequest {
+  string id = 1;
+  string user_id = 2;
+  oneof operation {
+    Deposit deposit = 3;
+    Withdraw withdraw = 4;
+    Send send = 5;
+    Lock lock = 6;
+    Unlock unlock = 7;
+  }
+}
+
+message Deposit {
+  Money amount = 1;
+}
+
+message Withdraw {
+  Money amount = 1;
+}
+
+message Send {
+  Money amount = 1;
+  string receiver_id = 2;
+}
+
+message Lock {}
+message Unlock {}
+
+message CreateEventResponse {
+  google.protobuf.Timestamp received_at = 1;
+}
+
+message Money {
+  uint32 amount_cents = 1;
+  string currency = 2;
+}
+
+service EventService {
+  rpc CreateEvent(CreateEventRequest) returns (CreateEventResponse);
+}
