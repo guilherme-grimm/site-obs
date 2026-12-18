@@ -31,7 +31,7 @@ down:
 generate:
 	buf generate
 
-proto-lint:
+proto-lint: generate
 	buf lint
 	buf format --diff --exit-code
 
